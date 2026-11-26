@@ -10,12 +10,17 @@ import {
   moneyFromDecimalString,
   computeFees,
   serializeMoney,
+  formatMoney,
+  money,
   type CurrencyCode,
   type FeePayer,
 } from "@escrow/core";
+import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
+import { MailService } from "../mail/mail.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { generateReference } from "../common/reference";
-import type { CreateAgreementDto } from "./dto";
+import type { CreateAgreementDto, InviteDto } from "./dto";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
 // Platform fee schedule. In production this is config/policy-driven.
@@ -24,7 +29,17 @@ const PLATFORM_FEE_FIXED_MINOR = 0n;
 
 @Injectable()
 export class AgreementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  private payLink(reference: string): string {
+    const base = (this.config.get<string>("CORS_ORIGINS") ?? "http://localhost:3000").split(",")[0]?.trim() || "http://localhost:3000";
+    return `${base.replace(/\/$/, "")}/pay/${reference}`;
+  }
 
   private hashTerms(terms: unknown): string {
     return createHash("sha256").update(JSON.stringify(terms)).digest("hex");
@@ -272,5 +287,61 @@ export class AgreementsService {
       });
     }
     return { accepted: true, bothAccepted: acceptances >= 2 };
+  }
+
+  /**
+   * Invite a counterparty to an open escrow by email. If they already have an
+   * account they also get an in-app notification; otherwise they get an email
+   * invitation to sign up and pay. Only the seller/creator can invite.
+   */
+  async invite(reference: string, dto: InviteDto, actor: AuthUser) {
+    const email = dto.email.trim().toLowerCase();
+    const tx = await this.prisma.transaction.findUnique({
+      where: { reference: reference.trim() },
+      include: { agreement: { include: { seller: { select: { displayName: true } } } } },
+    });
+    if (!tx) throw new NotFoundException("No escrow found for that payment ID");
+    const ag = tx.agreement;
+    if (ag.sellerId !== actor.id) {
+      throw new ForbiddenException("Only the escrow creator can invite a buyer.");
+    }
+    if (ag.buyerId) {
+      throw new ConflictException("This escrow already has a buyer.");
+    }
+
+    const link = this.payLink(tx.reference);
+    const amountLabel = formatMoney(money(ag.amountMinor, ag.currency as CurrencyCode));
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+
+    const subject = `${ag.seller.displayName} invited you to an escrow payment`;
+    const text =
+      `${ag.seller.displayName} has set up a secure escrow payment and invited you as the buyer.\n\n` +
+      `Item: ${ag.title}\nAmount: ${amountLabel}\nPayment ID: ${tx.reference}\n\n` +
+      `${existing ? "Log in" : "Create an account"} and pay securely here:\n${link}\n\n` +
+      `Your money is held safely in escrow and only released when you confirm delivery.`;
+
+    await this.mail.send({ to: email, subject, text });
+
+    if (existing) {
+      await this.notifications.notify(existing.id, {
+        type: "escrow.invite",
+        title: "You’ve been invited to an escrow",
+        body: `${ag.seller.displayName} invited you to pay for "${ag.title}". Open it to review and pay.`,
+        data: { reference: tx.reference, link },
+        dedupeKey: `escrow.invite:${tx.id}:${existing.id}`,
+      });
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: actor.id,
+        entityType: "EscrowAgreement",
+        entityId: ag.id,
+        action: "escrow.invited",
+        metadata: { email, registered: Boolean(existing) },
+      },
+    });
+
+    return { invited: true, registered: Boolean(existing), link };
   }
 }

@@ -58,6 +58,7 @@ function safeJson(text: string): unknown {
 export interface PaymentCapabilities {
   configured: boolean;
   liveMoneyMovementEnabled: boolean;
+  sandbox: boolean;
   provider: string;
   reason?: string;
 }

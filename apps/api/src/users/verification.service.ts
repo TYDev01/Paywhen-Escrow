@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { IdentityDocumentType, type IdentityVerification, type Prisma, type Profile, type VerificationStatus } from "@prisma/client";
 import { createCipheriv, randomBytes } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { detectUploadType, type UploadedFileData } from "./upload-file";
 
 export const latestVerification = {
@@ -84,7 +85,11 @@ function requireImageSide(file: UploadedFileData | undefined, side: "front" | "b
 
 @Injectable()
 export class VerificationService {
-  constructor(private readonly prisma: PrismaService, private readonly config: ConfigService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async status(userId: string) {
     const account = await this.prisma.user.findUniqueOrThrow({
@@ -156,6 +161,12 @@ export class VerificationService {
         await db.auditLog.create({
           data: { actorId: userId, entityType: "IdentityVerification", entityId: record.id, action: "identity_verification.document_uploaded" },
         });
+        await this.notifications.notify(userId, {
+          type: "kyc.submitted",
+          title: "Identity verification submitted",
+          body: "We received your documents. You’ll be notified once they’ve been reviewed.",
+          dedupeKey: `kyc.submitted:${record.id}`,
+        }, db);
       }
       return verificationResponse(account.profile, record, available);
     });

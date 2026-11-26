@@ -18,6 +18,8 @@ export class SupportService {
       reference: t.reference,
       subject: t.subject,
       category: t.category,
+      priority: t.priority,
+      relatedReference: t.relatedReference,
       status: t.status,
       messageCount: t._count.messages,
       createdAt: t.createdAt,
@@ -33,6 +35,7 @@ export class SupportService {
           orderBy: { createdAt: "asc" },
           include: { author: { select: { displayName: true } } },
         },
+        attachments: true,
       },
     });
     if (!ticket) throw new NotFoundException("Ticket not found");
@@ -41,9 +44,12 @@ export class SupportService {
       reference: ticket.reference,
       subject: ticket.subject,
       category: ticket.category,
+      priority: ticket.priority,
+      relatedReference: ticket.relatedReference,
       status: ticket.status,
       createdAt: ticket.createdAt,
       updatedAt: ticket.updatedAt,
+      attachments: ticket.attachments.map((a) => ({ id: a.id, fileName: a.fileName, contentType: a.contentType, sizeBytes: a.sizeBytes })),
       messages: ticket.messages.map((m) => ({
         id: m.id,
         body: m.body,
@@ -61,7 +67,12 @@ export class SupportService {
         userId,
         subject: dto.subject,
         category: dto.category,
+        priority: dto.priority ?? "MEDIUM",
+        relatedReference: dto.relatedReference?.trim() || null,
         messages: { create: { authorId: userId, body: dto.message } },
+        attachments: dto.attachments?.length
+          ? { create: dto.attachments.map((a) => ({ fileName: a.fileName, contentType: a.contentType, sizeBytes: a.sizeBytes })) }
+          : undefined,
       },
     });
     return this.getForUser(ticket.id, userId);

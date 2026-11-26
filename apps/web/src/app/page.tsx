@@ -1,84 +1,52 @@
+import "./pwys.css";
 import Link from "next/link";
-import { Navbar } from "@/components/marketing/navbar";
-import { Footer } from "@/components/marketing/footer";
-import { Hero } from "@/components/marketing/hero";
-import { Faq } from "@/components/marketing/faq";
-import { PaymentStatusBanner } from "@/components/marketing/payment-status-banner";
-import { Container } from "@/components/ui/container";
+import { SmoothScroll } from "@/components/pwys/smooth-scroll";
+import { PwysNav } from "@/components/pwys/pwys-nav";
+import { PwysHero } from "@/components/pwys/pwys-hero";
+import { HowItWorks } from "@/components/pwys/how-it-works";
 
 export default function HomePage() {
   return (
-    <>
-      <Navbar />
-      <PaymentStatusBanner />
-      <main id="main">
-        <Hero />
+    <div className="pwys">
+      <SmoothScroll>
+        <PwysNav />
+        <main id="main">
+          <PwysHero />
+          <HowItWorks />
 
-        <section className="home-perspectives" aria-labelledby="perspectives-title">
-          <Container>
-            <div className="editorial-section-heading">
-              <p className="section-label">Buyer and seller protection</p>
-              <h2 id="perspectives-title" className="editorial-title">Both sides know<br className="hidden sm:block" /> where they stand.</h2>
-            </div>
+          {/* ---- Sections 4–10 land in the next steps ------------------------ */}
+          <Pending id="security" label="Security" />
+          <Pending id="fees" label="Fees & calculator" />
+          <Pending id="disputes" label="Dispute resolution" />
+        </main>
 
-            <div className="perspectives-grid">
-              <article>
-                <div className="perspective-media perspective-buyers" />
-                <div className="perspective-copy">
-                  <h3>For buyers</h3>
-                  <p>Check the item or finished work within the agreed inspection window. If there’s a problem, open a dispute and submit evidence.</p>
-                  <Link className="editorial-text-link" href="/buyers">Explore buyer protection</Link>
-                </div>
-              </article>
-              <article>
-                <div className="perspective-media perspective-sellers" />
-                <div className="perspective-copy">
-                  <h3>For sellers</h3>
-                  <p>See that escrow is funded before you start or ship. Attach proof of delivery and track when payment is due.</p>
-                  <Link className="editorial-text-link" href="/sellers">Explore seller protection</Link>
-                </div>
-              </article>
-            </div>
-          </Container>
-        </section>
+        <TempFooter />
+      </SmoothScroll>
+    </div>
+  );
+}
 
-        <section className="home-agreement" aria-labelledby="agreement-title">
-          <Container className="agreement-grid">
-            <div>
-              <p className="section-label">The escrow agreement</p>
-              <h2 id="agreement-title" className="editorial-title">Set the terms<br />before you pay.</h2>
-              <Link className="editorial-button" href="/how-it-works">Read the full process</Link>
-            </div>
-            <dl>
-              <div id="fees">
-                <dt>Know the fee up front</dt>
-                <dd>Both parties see the fee, the amount the buyer funds, and what the seller receives before accepting.</dd>
-                <dd><Link className="editorial-text-link" href="/pricing">See pricing</Link></dd>
-              </div>
-              <div id="security">
-                <dt>Follow the payment record</dt>
-                <dd>Escrow verifies provider events and records each balance change in a double-entry ledger.</dd>
-                <dd><Link className="editorial-text-link" href="/security">Read about security</Link></dd>
-              </div>
-            </dl>
-          </Container>
-        </section>
+/** Placeholder so nav anchors resolve while later sections are being built. */
+function Pending({ id, label }: { id: string; label: string }) {
+  return (
+    <section id={id} className="pwys-section pwys-section--dark" style={{ paddingBlock: "72px" }}>
+      <div className="pwys-shell" style={{ textAlign: "center", opacity: 0.5 }}>
+        <p className="pwys-eyebrow">Up next</p>
+        <p style={{ marginTop: "0.5rem", fontSize: "1.05rem" }}>
+          “{label}” section — building this in the next step.
+        </p>
+      </div>
+    </section>
+  );
+}
 
-        <Faq />
-
-        <section className="home-close" aria-labelledby="start-title">
-          <Container>
-            <div className="home-close-inner">
-              <h2 id="start-title" className="editorial-title">What’s your<br className="hidden sm:block" /> next deal?</h2>
-              <div>
-                <p>Create an account, set the terms, and invite the other party.</p>
-                <Link className="editorial-button" href="/register">Create an escrow</Link>
-              </div>
-            </div>
-          </Container>
-        </section>
-      </main>
-      <Footer />
-    </>
+function TempFooter() {
+  return (
+    <footer className="pwys-section--dark" style={{ borderTop: "1px solid var(--hairline-dark)", padding: "40px 0" }}>
+      <div className="pwys-shell" style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "space-between", alignItems: "center", color: "var(--gray-600)", fontSize: "0.875rem" }}>
+        <span>© {new Date().getFullYear()} Pay When You See</span>
+        <Link href="/register" className="pwys-btn pwys-btn-sm">Start a transaction</Link>
+      </div>
+    </footer>
   );
 }

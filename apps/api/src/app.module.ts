@@ -14,6 +14,12 @@ import { TransactionsModule } from "./transactions/transactions.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { MilestonesModule } from "./milestones/milestones.module";
 import { SupportModule } from "./support/support.module";
+import { AdminModule } from "./admin/admin.module";
+import { NotificationsModule } from "./notifications/notifications.module";
+import { WalletModule } from "./wallet/wallet.module";
+import { PayModule } from "./pay/pay.module";
+import { DeliveryModule } from "./delivery/delivery.module";
+import { MailModule } from "./mail/mail.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { LedgerModule } from "./ledger/ledger.module";
 import { HealthModule } from "./health/health.module";
@@ -34,6 +40,12 @@ import { HealthModule } from "./health/health.module";
     DisputesModule,
     MilestonesModule,
     SupportModule,
+    AdminModule,
+    NotificationsModule,
+    WalletModule,
+    PayModule,
+    DeliveryModule,
+    MailModule,
     PaymentsModule,
     LedgerModule,
     HealthModule,

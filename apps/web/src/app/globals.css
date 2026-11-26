@@ -68,6 +68,23 @@ body {
   border-radius: var(--radius-sm);
 }
 
+/* Top navigation progress bar (NProgress-style). */
+.route-progress-track {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 100;
+  height: 3px;
+  pointer-events: none;
+}
+
+.route-progress-bar {
+  height: 100%;
+  background: rgb(var(--primary));
+  border-radius: 0 3px 3px 0;
+  box-shadow: 0 0 10px rgb(var(--primary) / 0.7), 0 0 4px rgb(var(--primary) / 0.5);
+  transition: width 0.2s ease, opacity 0.3s ease 0.1s;
+}
+
 /* Honour reduced-motion: disable non-essential animation (spec §4, §19). */
 @media (prefers-reduced-motion: reduce) {
   *,

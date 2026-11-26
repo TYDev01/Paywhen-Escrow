@@ -90,3 +90,8 @@ export class CreateAgreementDto {
   @IsOptional() @IsString()
   deliveryDeadline?: string; // ISO date
 }
+
+export class InviteDto {
+  @IsEmail()
+  email!: string;
+}

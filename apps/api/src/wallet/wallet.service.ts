@@ -1,0 +1,119 @@
+import { BadRequestException, Injectable, NotImplementedException, ServiceUnavailableException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { moneyFromDecimalString, serializeMoney } from "@escrow/core";
+import { PrismaService } from "../prisma/prisma.service";
+import { LedgerService } from "../ledger/ledger.service";
+import { PaymentsService } from "../payments/payments.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { generateReference } from "../common/reference";
+import type { FundWalletDto } from "./dto";
+
+const CURRENCY = "NGN";
+const MIN_MINOR = 100n; // ₦1.00
+const MAX_MINOR = 5_000_000_00n; // ₦5,000,000.00 per top-up
+
+// The user's spendable balance lives in a per-user LIABILITY account (the
+// platform owes the user their deposited funds). Funds enter from a clearing
+// ASSET account. Balances are always DERIVED from these ledger postings.
+function walletCode(userId: string): string {
+  return `user:wallet:${userId}`;
+}
+const CLEARING_CODE = `sandbox:clearing:${CURRENCY}`;
+
+@Injectable()
+export class WalletService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ledger: LedgerService,
+    private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async getWallet(userId: string) {
+    const caps = this.payments.capabilities();
+    const [balanceMinor, deposits] = await Promise.all([
+      this.ledger.balanceFor(walletCode(userId)),
+      this.prisma.walletDeposit.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
+    return {
+      currency: CURRENCY,
+      balanceMinor,
+      fundingEnabled: caps.sandbox || caps.liveMoneyMovementEnabled,
+      testMode: caps.sandbox,
+      provider: caps.provider,
+      reason: caps.sandbox || caps.liveMoneyMovementEnabled ? undefined : caps.reason,
+      deposits: deposits.map((d) => ({
+        id: d.id,
+        reference: d.reference,
+        amountMinor: d.amountMinor,
+        currency: d.currency,
+        status: d.status,
+        provider: d.provider,
+        createdAt: d.createdAt,
+      })),
+    };
+  }
+
+  async fund(userId: string, dto: FundWalletDto) {
+    let amountMinor: bigint;
+    try {
+      amountMinor = BigInt(serializeMoney(moneyFromDecimalString(dto.amount, CURRENCY)).amount);
+    } catch {
+      throw new BadRequestException("Enter a valid amount.");
+    }
+    if (amountMinor < MIN_MINOR) throw new BadRequestException("The minimum top-up is ₦1.");
+    if (amountMinor > MAX_MINOR) throw new BadRequestException("The maximum top-up is ₦5,000,000.");
+
+    const caps = this.payments.capabilities();
+    if (!caps.sandbox && !caps.liveMoneyMovementEnabled) {
+      throw new ServiceUnavailableException(caps.reason ?? "Funding is not available.");
+    }
+    if (!caps.sandbox && caps.liveMoneyMovementEnabled) {
+      // A real provider would create a payment intent and credit the wallet on a
+      // verified webhook. That path isn't wired in this build.
+      throw new NotImplementedException("Live wallet funding is not available in this build.");
+    }
+
+    // Sandbox (test) deposit: settle immediately and post to the ledger.
+    await this.prisma.$transaction(async (tx) => {
+      const deposit = await tx.walletDeposit.create({
+        data: {
+          reference: generateReference("DEP"),
+          userId,
+          amountMinor,
+          currency: CURRENCY,
+          status: "SUCCEEDED",
+          provider: "sandbox",
+          providerRef: `sbx_${randomUUID()}`,
+        },
+      });
+      await this.ledger.postEntry(
+        {
+          reference: deposit.reference,
+          idempotencyKey: `wallet-deposit:${deposit.id}`,
+          postings: [
+            { accountCode: CLEARING_CODE, accountType: "ASSET", direction: "DEBIT", amountMinor, currency: CURRENCY },
+            { accountCode: walletCode(userId), accountType: "LIABILITY", direction: "CREDIT", amountMinor, currency: CURRENCY },
+          ],
+        },
+        tx,
+      );
+      await this.notifications.notify(
+        userId,
+        {
+          type: "wallet.funded",
+          title: "Wallet funded",
+          body: `Your wallet was credited with ₦${dto.amount} (test mode).`,
+          data: { depositId: deposit.id, amountMinor: amountMinor.toString() },
+        },
+        tx,
+      );
+    });
+
+    return this.getWallet(userId);
+  }
+}

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { StateBadge, stateLabel } from "@/components/dashboard/state-badge";
 import { displayAmount } from "@/components/dashboard/transactions";
+import { DeliverySection } from "@/components/dashboard/delivery-section";
 
 interface StateChange {
   id: string;
@@ -211,6 +212,8 @@ export default function TransactionDetailPage() {
           </ol>
         </section>
       )}
+
+      <DeliverySection transactionId={tx.id} onChanged={() => { void load(); }} />
 
       <h2 className="mt-10 font-display text-xl font-bold">Activity history</h2>
       <ol className="mt-4 space-y-4 border-l border-border pl-5">

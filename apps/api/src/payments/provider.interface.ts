@@ -13,6 +13,8 @@
 export interface ProviderCapabilities {
   readonly configured: boolean;
   readonly liveMoneyMovementEnabled: boolean;
+  /** True for a test/sandbox provider: wallet funding works but moves NO real money. */
+  readonly sandbox: boolean;
   readonly provider: string;
   /** Human-readable reason shown to operators when disabled. */
   readonly reason?: string;

@@ -13,6 +13,11 @@ import {
   useWorkspaceAccountUpdate,
   type AccountProfile,
 } from "@/components/dashboard/workspace-shell";
+import ChangePasswordPage from "../profile/password/page";
+import IdentityVerificationPage from "../kyc/page";
+import SupportPage from "../support/page";
+
+type SectionId = "profile" | "password" | "verification" | "support";
 
 const DIAL_CODES = [
   { code: "NG", dial: "+234" },
@@ -41,10 +46,7 @@ function flagEmoji(code?: string | null) {
 }
 
 export default function SettingsPage() {
-  const account = useWorkspaceAccount();
-
-  const tier = account?.verification === "VERIFIED" ? "Tier 2" : "Tier 1";
-  const country = account?.profile?.country;
+  const [section, setSection] = useState<SectionId>("profile");
 
   return (
     <div className="workspace-content">
@@ -56,62 +58,75 @@ export default function SettingsPage() {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[14rem_1fr]">
-        <SettingsNav />
+        <SettingsNav section={section} onSelect={setSection} />
 
-        <div className="grid gap-5">
-          {/* Profile summary */}
-          <section className="workspace-panel">
-            <div className="workspace-panel-body">
-              <h2>Profile</h2>
-              <p>The name and photo shown on your account and on payment links.</p>
-            </div>
-            <div className="flex items-center gap-4 border-t border-border px-5 py-5 sm:px-6">
-              <span className="shrink-0 [&_.workspace-avatar]:size-14 [&_.workspace-avatar]:text-base">
-                <WorkspaceAvatar name={account?.displayName ?? ""} avatarUrl={account?.avatarUrl} />
-              </span>
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-lg font-bold">{account?.displayName ?? "…"}</span>
-                  <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold text-fg-muted">{tier}</span>
-                </p>
-                <p className="truncate text-sm text-fg-muted">{account?.email}</p>
-              </div>
-              <Button asChild variant="outline" size="sm" className="ml-auto shrink-0">
-                <Link href="/dashboard/profile">Edit</Link>
-              </Button>
-            </div>
-          </section>
-
-          {/* Account details */}
-          <section className="workspace-panel">
-            <div className="workspace-panel-body pb-0">
-              <h2>Account details</h2>
-            </div>
-            <dl className="mt-3">
-              <DetailRow icon="mail" label="Email" value={account?.email ?? "—"} />
-              <DetailRow icon="phone" label="Phone" value={account?.profile?.phone || "Not provided"} muted={!account?.profile?.phone} />
-              <DetailRow icon="card" label="BVN" value="Not provided" muted />
-              <DetailRow icon="doc" label="Account type" value="Personal" />
-              <DetailRow icon="globe" label="Country"
-                value={country ? `${flagEmoji(country)} ${countryName(country)}`.trim() : "Not provided"}
-                muted={!country} last />
-            </dl>
-          </section>
-
-          <PhoneNumberCard profile={account?.profile ?? null} />
+        <div className="min-w-0">
+          {section === "profile" && <ProfileSection />}
+          {section === "password" && <div className="settings-embed"><ChangePasswordPage /></div>}
+          {section === "verification" && <div className="settings-embed"><IdentityVerificationPage /></div>}
+          {section === "support" && <div className="settings-embed"><SupportPage /></div>}
         </div>
       </div>
     </div>
   );
 }
 
-const NAV_SECTIONS: { heading: string; items: { label: string; icon: WorkspaceIconName; href?: string; active?: boolean; dot?: boolean; soon?: boolean }[] }[] = [
+function ProfileSection() {
+  const account = useWorkspaceAccount();
+  const tier = account?.verification === "VERIFIED" ? "Tier 2" : "Tier 1";
+  const country = account?.profile?.country;
+
+  return (
+    <div className="grid gap-5">
+      <section className="workspace-panel">
+        <div className="workspace-panel-body">
+          <h2>Profile</h2>
+          <p>The name and photo shown on your account and on payment links.</p>
+        </div>
+        <div className="flex items-center gap-4 border-t border-border px-5 py-5 sm:px-6">
+          <span className="shrink-0 [&_.workspace-avatar]:size-14 [&_.workspace-avatar]:text-base">
+            <WorkspaceAvatar name={account?.displayName ?? ""} avatarUrl={account?.avatarUrl} />
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2">
+              <span className="font-display text-lg font-bold">{account?.displayName ?? "…"}</span>
+              <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold text-fg-muted">{tier}</span>
+            </p>
+            <p className="truncate text-sm text-fg-muted">{account?.email}</p>
+          </div>
+          <Button asChild variant="outline" size="sm" className="ml-auto shrink-0">
+            <Link href="/dashboard/profile">Edit</Link>
+          </Button>
+        </div>
+      </section>
+
+      <section className="workspace-panel">
+        <div className="workspace-panel-body pb-0">
+          <h2>Account details</h2>
+        </div>
+        <dl className="mt-3">
+          <DetailRow icon="mail" label="Email" value={account?.email ?? "—"} />
+          <DetailRow icon="phone" label="Phone" value={account?.profile?.phone || "Not provided"} muted={!account?.profile?.phone} />
+          <DetailRow icon="card" label="BVN" value="Not provided" muted />
+          <DetailRow icon="doc" label="Account type" value="Personal" />
+          <DetailRow icon="globe" label="Country"
+            value={country ? `${flagEmoji(country)} ${countryName(country)}`.trim() : "Not provided"}
+            muted={!country} last />
+        </dl>
+      </section>
+
+      <PhoneNumberCard profile={account?.profile ?? null} />
+    </div>
+  );
+}
+
+const NAV_SECTIONS: { heading: string; items: { id?: SectionId; label: string; icon: WorkspaceIconName; dot?: boolean; soon?: boolean }[] }[] = [
   {
     heading: "Account",
     items: [
-      { label: "Profile", icon: "account", active: true },
-      { label: "Password & PIN", icon: "lock", href: "/dashboard/profile/password" },
-      { label: "Verification", icon: "verify", href: "/dashboard/kyc" },
+      { id: "profile", label: "Profile", icon: "account" },
+      { id: "password", label: "Password & PIN", icon: "lock" },
+      { id: "verification", label: "Verification", icon: "verify" },
     ],
   },
   {
@@ -120,17 +135,18 @@ const NAV_SECTIONS: { heading: string; items: { label: string; icon: WorkspaceIc
   },
   {
     heading: "Support",
-    items: [{ label: "Help & support", icon: "support", href: "/dashboard/support" }],
+    items: [{ id: "support", label: "Help & support", icon: "support" }],
   },
 ];
 
-function SettingsNav() {
+function SettingsNav({ section, onSelect }: { section: SectionId; onSelect: (s: SectionId) => void }) {
   return (
     <nav aria-label="Settings" className="grid h-max gap-4">
-      {NAV_SECTIONS.map((section) => (
-        <div key={section.heading} className="grid gap-0.5">
-          <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wide text-fg-muted">{section.heading}</p>
-          {section.items.map((item) => {
+      {NAV_SECTIONS.map((group) => (
+        <div key={group.heading} className="grid gap-0.5">
+          <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wide text-fg-muted">{group.heading}</p>
+          {group.items.map((item) => {
+            const active = item.id === section;
             const inner = (
               <>
                 <WorkspaceIcon name={item.icon} className="size-4" />
@@ -139,15 +155,16 @@ function SettingsNav() {
                 {item.soon && <span className="ml-auto rounded-full bg-surface-muted px-1.5 py-0.5 text-[0.65rem] font-semibold text-fg-muted">Soon</span>}
               </>
             );
-            const className = `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-semibold ${
-              item.active ? "bg-primary/10 text-primary" : "text-fg hover:bg-surface-muted"
-            }`;
-            return item.href ? (
-              <Link key={item.label} href={item.href} className={className}>{inner}</Link>
-            ) : (
-              <span key={item.label} className={`${className} ${item.soon ? "cursor-default" : ""}`} aria-current={item.active ? "page" : undefined}>
+            const className = `flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-semibold ${
+              active ? "bg-primary/10 text-primary" : "text-fg hover:bg-surface-muted"
+            } ${item.soon ? "cursor-default opacity-90" : ""}`;
+            return (
+              <button key={item.label} type="button" className={className}
+                aria-current={active ? "page" : undefined}
+                disabled={item.soon}
+                onClick={() => item.id && onSelect(item.id)}>
                 {inner}
-              </span>
+              </button>
             );
           })}
         </div>

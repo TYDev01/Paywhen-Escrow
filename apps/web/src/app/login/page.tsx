@@ -8,9 +8,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { login } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Input, Field } from "@/components/ui/input";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
+import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -21,8 +20,12 @@ type FormValues = z.infer<typeof schema>;
 export default function LoginPage() {
   const router = useRouter();
   const [passwordChanged, setPasswordChanged] = React.useState(false);
+  const [next, setNext] = React.useState<string | null>(null);
   React.useEffect(() => {
-    setPasswordChanged(new URLSearchParams(window.location.search).get("passwordChanged") === "1");
+    const params = new URLSearchParams(window.location.search);
+    setPasswordChanged(params.get("passwordChanged") === "1");
+    const n = params.get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
   }, []);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const {
@@ -35,7 +38,7 @@ export default function LoginPage() {
     setServerError(null);
     try {
       await login(values.email, values.password);
-      router.push("/dashboard");
+      router.push(next ?? "/dashboard");
     } catch (err) {
       setServerError(
         err instanceof ApiError ? err.message : "Could not reach the server. Try again.",
@@ -44,36 +47,36 @@ export default function LoginPage() {
   };
 
   return (
-    <AuthShell title="Welcome back" description="Log in to manage your transactions.">
+    <PwysAuthShell title="Welcome back" description="Log in to manage your transactions.">
       {passwordChanged && (
-        <p role="status" className="mt-4 rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm">
+        <p role="status" className="pwys-alert pwys-alert--success">
           Password changed. Sign in with your new password.
         </p>
       )}
       {serverError && (
-        <div role="alert" className="mt-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+        <div role="alert" className="pwys-alert pwys-alert--error">
           {serverError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5" noValidate>
-        <Field label="Email" htmlFor="email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" {...register("email")} />
-        </Field>
-        <Field label="Password" htmlFor="password" error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
-        </Field>
-        <Button type="submit" className="h-12 w-full rounded-md" disabled={isSubmitting}>
+      <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
+        <PwysField label="Email" htmlFor="email" error={errors.email?.message}>
+          <PwysInput id="email" type="email" autoComplete="email" {...register("email")} />
+        </PwysField>
+        <PwysField label="Password" htmlFor="password" error={errors.password?.message}>
+          <PwysInput id="password" type="password" autoComplete="current-password" {...register("password")} />
+        </PwysField>
+        <button type="submit" className="pwys-btn pwys-btn-block" disabled={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in"}
-        </Button>
+        </button>
       </form>
 
-      <p className="mt-5 text-sm text-fg-muted">
+      <p className="pwys-auth-switch">
         New here?{" "}
-        <Link href="/register" className="font-medium text-primary hover:underline">
+        <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="pwys-link">
           Create an account
         </Link>
       </p>
-    </AuthShell>
+    </PwysAuthShell>
   );
 }

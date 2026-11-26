@@ -8,9 +8,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { register as registerUser } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Input, Field } from "@/components/ui/input";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
+import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
 
 const schema = z
   .object({
@@ -38,7 +37,7 @@ const fields: {
     label: "Full name",
     type: "text",
     autoComplete: "name",
-    description: "This is the name shown on your Escrow account.",
+    description: "This is the name shown on your Pay When You See account.",
     placeholder: "e.g. Amara Okafor",
   },
   {
@@ -67,6 +66,11 @@ const fields: {
 export default function RegisterPage() {
   const router = useRouter();
   const [serverError, setServerError] = React.useState<string | null>(null);
+  const [next, setNext] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
+  }, []);
   const [visiblePasswords, setVisiblePasswords] = React.useState<Partial<Record<keyof FormValues, boolean>>>({});
   const {
     register,
@@ -78,7 +82,7 @@ export default function RegisterPage() {
     setServerError(null);
     try {
       await registerUser(values.email, values.displayName, values.password);
-      router.push("/dashboard");
+      router.push(next ?? "/dashboard");
     } catch (err) {
       setServerError(
         err instanceof ApiError ? err.message : "Could not reach the server. Try again.",
@@ -87,14 +91,14 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Create your account" description="Create escrow agreements and manage them in one place.">
+    <PwysAuthShell title="Create your account" description="Create escrow agreements and manage them in one place.">
       {serverError && (
-        <div role="alert" className="mt-4 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+        <div role="alert" className="pwys-alert pwys-alert--error">
           {serverError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5" noValidate>
+      <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
         {fields.map(({ name, label, type, autoComplete, description, placeholder }) => {
           const isPassword = type === "password";
           const isVisible = isPassword && visiblePasswords[name] === true;
@@ -104,7 +108,7 @@ export default function RegisterPage() {
             error && `${name}-error`,
           ].filter(Boolean).join(" ");
           const input = (
-            <Input
+            <PwysInput
               id={name}
               type={isVisible ? "text" : type}
               autoComplete={autoComplete}
@@ -120,7 +124,7 @@ export default function RegisterPage() {
           );
 
           return (
-            <Field key={name} label={label} htmlFor={name} description={description} error={error}>
+            <PwysField key={name} label={label} htmlFor={name} description={description} error={error}>
               {isPassword ? (
                 <div className="relative">
                   {input}
@@ -129,26 +133,26 @@ export default function RegisterPage() {
                     aria-controls={name}
                     aria-label={`${isVisible ? "Hide" : "Show"} ${name === "confirmPassword" ? "password confirmation" : "password"}`}
                     onClick={() => setVisiblePasswords((current) => ({ ...current, [name]: !current[name] }))}
-                    className="absolute inset-y-0 end-0 min-w-16 rounded-md px-3 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:-outline-offset-2"
+                    className="pwys-reveal-btn"
                   >
                     {isVisible ? "Hide" : "Show"}
                   </button>
                 </div>
               ) : input}
-            </Field>
+            </PwysField>
           );
         })}
-        <Button type="submit" className="h-12 w-full rounded-md" disabled={isSubmitting}>
+        <button type="submit" className="pwys-btn pwys-btn-block" disabled={isSubmitting}>
           {isSubmitting ? "Creating account…" : "Create account"}
-        </Button>
+        </button>
       </form>
 
-      <p className="mt-5 text-sm text-fg-muted">
+      <p className="pwys-auth-switch">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="pwys-link">
           Log in
         </Link>
       </p>
-    </AuthShell>
+    </PwysAuthShell>
   );
 }

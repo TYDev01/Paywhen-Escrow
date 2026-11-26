@@ -20,6 +20,7 @@ export class NoneProvider implements PaymentProvider {
     return {
       configured: false,
       liveMoneyMovementEnabled: false,
+      sandbox: false,
       provider: "none",
       reason:
         "No approved payment provider or fund-safeguarding arrangement is configured. " +

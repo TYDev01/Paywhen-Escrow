@@ -1,7 +1,7 @@
 import { Body, Controller, Param, Post } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import { AgreementsService } from "./agreements.service";
-import { CreateAgreementDto } from "./dto";
+import { CreateAgreementDto, InviteDto } from "./dto";
 import { RequirePermissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
 
@@ -30,5 +30,12 @@ export class AgreementsController {
   @ApiOperation({ summary: "Attach the caller as buyer to an open escrow by its payment ID" })
   claim(@Param("reference") reference: string, @CurrentUser() user: AuthUser) {
     return this.agreements.claim(reference, user);
+  }
+
+  @Post(":reference/invite")
+  @RequirePermissions("agreement:create")
+  @ApiOperation({ summary: "Invite a buyer to an open escrow by email" })
+  invite(@Param("reference") reference: string, @Body() dto: InviteDto, @CurrentUser() user: AuthUser) {
+    return this.agreements.invite(reference, dto, user);
   }
 }

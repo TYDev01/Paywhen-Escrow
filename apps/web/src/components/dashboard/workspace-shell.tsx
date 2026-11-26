@@ -9,6 +9,7 @@ import { Brand, BrandMark } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAvatar } from "./workspace-avatar";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icon";
+import { NotificationBell } from "./notification-bell";
 
 export interface AccountProfile {
   legalName: string | null;
@@ -21,6 +22,7 @@ interface Account {
   email: string;
   emailVerified: boolean;
   verification: string;
+  roles: string[];
   profile: AccountProfile | null;
   avatarUrl: string | null;
 }
@@ -45,6 +47,7 @@ const navGroups: { heading: string; items: NavItem[] }[] = [
     heading: "General",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "overview" },
+      { href: "/dashboard/wallet", label: "Wallet", icon: "wallet" },
       { href: "/dashboard/transactions", label: "Transactions", icon: "history" },
     ],
   },
@@ -70,6 +73,7 @@ const THEME_KEY = "escrow.theme";
 
 // Title shown in the top header for each route.
 const PAGE_TITLES: { prefix: string; title: string }[] = [
+  { prefix: "/dashboard/wallet", title: "Wallet" },
   { prefix: "/dashboard/transactions", title: "Transactions" },
   { prefix: "/dashboard/buy", title: "Buy" },
   { prefix: "/dashboard/sell", title: "Sell" },
@@ -195,6 +199,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <WorkspaceIcon name={menuOpen ? "close" : "menu"} /> {menuOpen ? "Close" : "Menu"}
         </button>
       </header>
+      {menuOpen && (
+        <button type="button" aria-hidden tabIndex={-1} className="workspace-sidebar-backdrop"
+          onClick={closeMenu} />
+      )}
       <aside id="workspace-sidebar" className="workspace-sidebar" data-open={menuOpen}
         onKeyDown={(event) => {
           if (event.key === "Escape" && menuOpen) {
@@ -263,9 +271,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <header className="workspace-topbar">
           <h1 className="workspace-topbar-title">{pageTitle(pathname)}</h1>
           <div className="workspace-topbar-actions">
-            <button type="button" className="workspace-topbar-icon" aria-label="Notifications">
-              <WorkspaceIcon name="bell" />
-            </button>
+            <NotificationBell />
             <button type="button" className="workspace-topbar-icon" onClick={toggleTheme}
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
               <WorkspaceIcon name={theme === "dark" ? "sun" : "moon"} />
@@ -285,6 +291,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   <button type="button" aria-hidden tabIndex={-1} className="workspace-usermenu-backdrop"
                     onClick={() => setUserMenuOpen(false)} />
                   <div className="workspace-usermenu-pop" role="menu">
+                    {account?.roles?.includes("ADMIN") && (
+                      <Link role="menuitem" href="/admin" onClick={() => setUserMenuOpen(false)}>Admin console</Link>
+                    )}
                     <Link role="menuitem" href="/dashboard/settings" onClick={() => setUserMenuOpen(false)}>Account settings</Link>
                     <Link role="menuitem" href="/dashboard/profile" onClick={() => setUserMenuOpen(false)}>Profile</Link>
                     <button type="button" role="menuitem" onClick={signOut} disabled={signingOut}>

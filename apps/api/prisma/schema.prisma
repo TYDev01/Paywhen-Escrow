@@ -42,8 +42,26 @@ model User {
   txMessages         TransactionMessage[]
   supportTickets     SupportTicket[]
   supportMessages    SupportTicketMessage[]
+  walletDeposits     WalletDeposit[]
 
   @@index([status])
+}
+
+// A top-up of a user's wallet balance. The authoritative balance is always
+// derived from the ledger; this row is the funding record (history + idempotency).
+model WalletDeposit {
+  id          String   @id @default(uuid())
+  reference   String   @unique
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountMinor BigInt
+  currency    String   @default("NGN")
+  status      String   @default("SUCCEEDED") // PENDING | SUCCEEDED | FAILED
+  provider    String   // "sandbox" | a real provider name
+  providerRef String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 enum UserStatus {
@@ -471,6 +489,10 @@ model Delivery {
   transactionId String
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   submittedById String
+  // Delivery/courier company: a known carrier code (e.g. "DHL") or "OTHER".
+  carrier       String?
+  // Free-text company name when carrier is "OTHER".
+  carrierName   String?
   trackingRef   String?
   note          String?
   status        DeliveryStatus @default(SUBMITTED)
@@ -596,12 +618,17 @@ model SupportTicket {
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   subject    String
+  // Department the ticket is routed to (PAYMENTS, DISPUTES, ...).
   category   String
+  priority   SupportTicketPriority @default(MEDIUM)
+  // Optional escrow/payment reference the ticket is about.
+  relatedReference String?
   status     SupportTicketStatus @default(OPEN)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  messages   SupportTicketMessage[]
+  messages    SupportTicketMessage[]
+  attachments SupportAttachment[]
 
   @@index([userId, status])
 }
@@ -611,6 +638,28 @@ enum SupportTicketStatus {
   PENDING
   RESOLVED
   CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// Metadata for a file attached to a support ticket. `storageKey` is null until
+// object storage is configured; the bytes themselves are not persisted.
+model SupportAttachment {
+  id           String   @id @default(uuid())
+  ticketId     String
+  ticket       SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fileName     String
+  contentType  String
+  sizeBytes    Int
+  storageKey   String?
+  createdAt    DateTime @default(now())
+
+  @@index([ticketId])
 }
 
 model SupportTicketMessage {

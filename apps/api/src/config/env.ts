@@ -20,7 +20,7 @@ const schema = z
     JWT_ACCESS_TTL: z.coerce.number().int().positive().default(900),
     JWT_REFRESH_TTL: z.coerce.number().int().positive().default(1_209_600),
 
-    PAYMENTS_PROVIDER: z.enum(["none", "stripe"]).default("none"),
+    PAYMENTS_PROVIDER: z.enum(["none", "sandbox", "stripe"]).default("none"),
     STRIPE_SECRET_KEY: z.string().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
 

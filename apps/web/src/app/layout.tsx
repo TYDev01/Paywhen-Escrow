@@ -23,6 +23,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         {/*
+          Apply the saved (or OS-preferred) theme before first paint so pages
+          never flash the wrong colours. Shares the `escrow.theme` key and the
+          `.dark` class used by the dashboard, admin and public toggles.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('escrow.theme');var d=t==='dark'||(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`,
+          }}
+        />
+        {/*
           Fonts are loaded at runtime via a stylesheet so the build never depends
           on network access. The CSS variables --font-sans / --font-display name
           these families and fall back to a system stack if the request fails.

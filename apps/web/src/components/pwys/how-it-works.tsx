@@ -145,7 +145,7 @@ export function HowItWorks() {
                 </span>
                 <div>
                   <h3 style={{ fontSize: "1.1rem", fontWeight: 600 }}>{s.title}</h3>
-                  <p style={{ marginTop: "0.3rem", color: "var(--gray-400)", lineHeight: 1.5 }}>
+                  <p style={{ marginTop: "0.3rem", color: "var(--txt-dim)", lineHeight: 1.5 }}>
                     {s.body}
                   </p>
                 </div>

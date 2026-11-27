@@ -34,7 +34,7 @@ export function PwysNav() {
         <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/login"
-            className="hidden text-[0.9375rem] font-medium text-[var(--gray-400)] transition-colors hover:text-white sm:inline-flex"
+            className="hidden text-[0.9375rem] font-medium text-[var(--txt-dim)] transition-colors hover:text-[var(--txt)] sm:inline-flex"
           >
             Sign in
           </Link>

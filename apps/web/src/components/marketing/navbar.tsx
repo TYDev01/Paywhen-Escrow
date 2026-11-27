@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
 import { Brand } from "@/components/ui/brand";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import StaggeredMenu from "@/components/ui/staggered-menu";
 
 const links = [
@@ -35,6 +36,7 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-4">
+          <ThemeToggle />
           <Link href="/login" className="hidden text-sm font-semibold hover:text-primary sm:inline-flex">
             Log in
           </Link>

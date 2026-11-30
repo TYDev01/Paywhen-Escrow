@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { authedFetch } from "@/lib/auth-store";
 import { WorkspaceIcon } from "./workspace-icon";
 
@@ -94,6 +95,13 @@ export function NotificationBell() {
                 ))
               )}
             </div>
+            <Link
+              href="/dashboard/notifications"
+              onClick={() => setOpen(false)}
+              style={{ display: "block", padding: "0.6rem", textAlign: "center", fontSize: "0.8125rem", fontWeight: 600, borderTop: "1px solid rgb(var(--border))" }}
+            >
+              See all notifications
+            </Link>
           </div>
         </>
       )}

@@ -25,6 +25,13 @@ interface Milestone {
   amountMinor: string;
   status: "PENDING" | "DELIVERED" | "RELEASED" | "CANCELLED";
 }
+interface ChatPreview {
+  id: string;
+  body: string;
+  authorName: string;
+  mine: boolean;
+  createdAt: string;
+}
 interface TxDetail {
   id: string;
   reference: string;
@@ -57,6 +64,7 @@ export default function TransactionDetailPage() {
   const [loading, setLoading] = React.useState(true);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [lastMessage, setLastMessage] = React.useState<ChatPreview | null>(null);
 
   const load = React.useCallback(async () => {
     const data = await authedFetch<TxDetail>(`/transactions/${params.id}`);
@@ -71,7 +79,10 @@ export default function TransactionDetailPage() {
     load()
       .catch(() => setNotice("Could not load this transaction."))
       .finally(() => setLoading(false));
-  }, [load, router]);
+    authedFetch<{ messages: ChatPreview[] }>(`/transactions/${params.id}/messages`)
+      .then((d) => setLastMessage(d.messages.at(-1) ?? null))
+      .catch(() => { /* chat preview is best-effort */ });
+  }, [load, router, params.id]);
 
   const accept = async () => {
     if (!tx) return;
@@ -154,7 +165,18 @@ export default function TransactionDetailPage() {
           <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">{tx.agreement.title}</h1>
           <p className="mt-1 text-sm text-fg-muted">{tx.reference}</p>
         </div>
-        <StateBadge state={tx.state} />
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/dashboard/transactions/${tx.id}/chat`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-black px-3.5 py-2 text-sm font-semibold text-primary transition active:scale-95"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.2A8 8 0 1 1 21 12z" />
+            </svg>
+            Message
+          </Link>
+          <StateBadge state={tx.state} />
+        </div>
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -162,6 +184,8 @@ export default function TransactionDetailPage() {
         <Info label="Category" value={tx.agreement.category} />
         <Info label="Fee payer" value={tx.agreement.feePayer.toLowerCase()} />
       </div>
+
+      <ProgressTracker state={tx.state} />
 
       <div className="mt-6 rounded-lg border border-border bg-surface p-5">
         <h2 className="text-sm font-semibold">Description</h2>
@@ -232,6 +256,88 @@ export default function TransactionDetailPage() {
         ))}
       </ol>
     </Container>
+  );
+}
+
+// Canonical escrow lifecycle shown as the Tracker timeline (app mockup).
+const TRACKER_STEPS = ["Paid into escrow", "Funds locked", "Seller shipped", "Confirm delivery", "Payment released"];
+
+// How far the current transaction state has advanced through the 5 stages above
+// (returns the index of the *active* stage; 5 means every stage is complete).
+function trackerStage(state: string): number {
+  switch (state) {
+    case "DRAFT":
+    case "PENDING_COUNTERPARTY_ACCEPTANCE":
+    case "AWAITING_PAYMENT":
+    case "PAYMENT_PROCESSING":
+      return 0;
+    case "FUNDED":
+      return 1;
+    case "IN_PROGRESS":
+      return 2;
+    case "DELIVERED":
+    case "INSPECTION":
+      return 3;
+    case "RELEASE_PENDING":
+    case "RELEASE_PROCESSING":
+      return 4;
+    case "COMPLETED":
+      return 5;
+    default:
+      return 1;
+  }
+}
+
+function ProgressTracker({ state }: { state: string }) {
+  const disputed = state === "DISPUTED";
+  const stage = trackerStage(state);
+  const doneCount = Math.min(stage, TRACKER_STEPS.length);
+
+  return (
+    <section className="workspace-panel mt-6">
+      <div className="workspace-panel-body">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold">Progress</h2>
+          {disputed && (
+            <span className="rounded-full bg-warning/15 px-2.5 py-1 text-xs font-semibold text-warning">In dispute</span>
+          )}
+        </div>
+        <div className="relative">
+          <div aria-hidden className="absolute left-[15px] top-4 bottom-4 w-0.5 rounded bg-surface-muted" />
+          <div
+            aria-hidden
+            className="absolute left-[15px] top-4 w-0.5 rounded bg-fg transition-[height] duration-700"
+            style={{ height: `${doneCount * 64}px` }}
+          />
+          {TRACKER_STEPS.map((title, i) => {
+            const done = i < stage;
+            const active = i === stage && stage < TRACKER_STEPS.length && !disputed;
+            const released = done && i === TRACKER_STEPS.length - 1;
+            const dot = active || released
+              ? "bg-primary text-black"
+              : done
+                ? "bg-black text-primary"
+                : "bg-surface-muted text-fg-muted";
+            return (
+              <div key={title} className="relative flex min-h-16 items-start gap-4">
+                <div className="relative size-8 flex-none">
+                  {active && <span aria-hidden className="tracker-ping absolute inset-0 rounded-full bg-primary" />}
+                  <span className={`relative grid size-8 place-items-center rounded-full text-[13px] font-bold ${dot}`}>
+                    {done ? "✓" : String(i + 1)}
+                  </span>
+                </div>
+                <div className="pt-1">
+                  <div className={`text-base ${active || done ? "font-semibold text-fg" : "font-medium text-fg-muted"}`}>{title}</div>
+                  <div className="mt-0.5 text-sm text-fg-muted">
+                    {done ? "Completed" : active ? "In progress" : "Pending"}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
   );
 }
 

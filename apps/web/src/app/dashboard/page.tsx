@@ -71,7 +71,6 @@ export default function DashboardPage() {
     .reduce((acc, r) => acc + BigInt(r.amountMinor), 0n);
   const held = displayAmount(heldMinor.toString(), currency);
   const available = fmtNaira(wallet?.balanceMinor ?? "0");
-  const total = available; // spendable wallet balance (NGN)
 
   const mask = (value: string) => (hideBalance ? "••••••" : value);
 
@@ -111,37 +110,45 @@ export default function DashboardPage() {
 
       {/* Balance + create-escrow promo */}
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <section className="workspace-panel" aria-labelledby="balance-title">
-          <div className="workspace-panel-body">
-            <div className="flex items-start justify-between">
-              <div>
-                <p id="balance-title" className="flex items-center gap-2 text-sm text-fg-muted">
-                  Wallet balance
-                  {wallet?.testMode && (
-                    <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[0.65rem] font-semibold text-warning">Test mode</span>
-                  )}
-                </p>
-                <p className="mt-1 font-display text-4xl font-bold tracking-tight tabular-nums">{mask(total)}</p>
-              </div>
-              <button type="button" aria-label={hideBalance ? "Show balance" : "Hide balance"} onClick={() => setHideBalance((v) => !v)}
-                className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-surface-muted">
-                <WorkspaceIcon name={hideBalance ? "eyeoff" : "eye"} className="size-5" />
-              </button>
+        <section className="relative overflow-hidden rounded-3xl bg-black p-6 text-white shadow-[0_20px_50px_rgba(0,0,0,0.18)]" aria-labelledby="balance-title">
+          <div className="flex items-start justify-between">
+            <div>
+              <p id="balance-title" className="flex items-center gap-2 text-sm text-white/60">
+                <WorkspaceIcon name="lock" className="size-4 text-primary" />
+                Held in escrow
+                {wallet?.testMode && (
+                  <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[0.65rem] font-semibold text-primary">Test mode</span>
+                )}
+              </p>
+              <p className="mt-2 font-display text-[2.6rem] font-bold leading-none tracking-tight tabular-nums">{mask(held)}</p>
             </div>
-            <div className="mt-4 h-1.5 w-full rounded-full bg-primary" />
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <BalanceStat icon="wallet" label="Available to spend" value={mask(available)} chip="bg-primary/10 text-primary" />
-              <BalanceStat icon="lock" label="Held in escrow" value={mask(held)} hint="Released when buyers confirm delivery" chip="bg-primary/10 text-primary" />
+            <button type="button" aria-label={hideBalance ? "Show balance" : "Hide balance"} onClick={() => setHideBalance((v) => !v)}
+              className="grid size-9 place-items-center rounded-full text-white/70 hover:bg-white/10">
+              <WorkspaceIcon name={hideBalance ? "eyeoff" : "eye"} className="size-5" />
+            </button>
+          </div>
+          <div className="mt-6 flex flex-wrap gap-x-10 gap-y-4 text-sm">
+            <div>
+              <div className="text-white/60">Available to spend</div>
+              <div className="mt-1 font-display text-lg font-semibold tabular-nums">{mask(available)}</div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button size="sm" onClick={() => setFundOpen(true)} disabled={!wallet?.fundingEnabled}>
-                <WorkspaceIcon name="plus" className="size-4" /> Fund account
-              </Button>
-              <Link href="/dashboard/wallet" className="text-sm font-semibold text-primary hover:underline">View wallet</Link>
-              {wallet && !wallet.fundingEnabled && (
-                <span className="text-xs text-fg-muted">{wallet.reason ?? "Funding is not configured."}</span>
-              )}
+            <div>
+              <div className="text-white/60">Active</div>
+              <div className="mt-1 font-display text-lg font-semibold">{data.status === "ready" ? `${counts.holding} deals` : "—"}</div>
             </div>
+            <div>
+              <div className="text-white/60">Awaiting you</div>
+              <div className="mt-1 font-display text-lg font-semibold text-primary">{data.status === "ready" ? `${counts.disputed + counts.awaiting} action${counts.disputed + counts.awaiting === 1 ? "" : "s"}` : "—"}</div>
+            </div>
+          </div>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Button variant="accent" size="sm" onClick={() => setFundOpen(true)} disabled={!wallet?.fundingEnabled}>
+              <WorkspaceIcon name="plus" className="size-4" /> Fund account
+            </Button>
+            <Link href="/dashboard/wallet" className="text-sm font-semibold text-primary hover:underline">View wallet</Link>
+            {wallet && !wallet.fundingEnabled && (
+              <span className="text-xs text-white/50">{wallet.reason ?? "Funding is not configured."}</span>
+            )}
           </div>
         </section>
 
@@ -219,19 +226,6 @@ export default function DashboardPage() {
         <FundWalletModal wallet={wallet} onClose={() => setFundOpen(false)}
           onFunded={(w) => { setWallet(w); setFundOpen(false); }} />
       )}
-    </div>
-  );
-}
-
-function BalanceStat({ icon, label, value, hint, chip }: { icon: WorkspaceIconName; label: string; value: string; hint?: string; chip: string }) {
-  return (
-    <div className="flex items-start gap-3 rounded-lg border border-border bg-bg p-3">
-      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${chip}`}><WorkspaceIcon name={icon} className="size-5" /></span>
-      <div className="min-w-0">
-        <p className="text-xs text-fg-muted">{label}</p>
-        <p className="font-display text-lg font-bold tabular-nums">{value}</p>
-        {hint && <p className="mt-0.5 text-xs text-fg-muted">{hint}</p>}
-      </div>
     </div>
   );
 }

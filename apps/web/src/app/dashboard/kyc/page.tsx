@@ -164,6 +164,17 @@ export default function IdentityVerificationPage() {
           <span className="workspace-kyc-emblem"><WorkspaceIcon className="size-7" name="verify" /></span>
           <h1>Identity verification</h1>
           <p>See what you need to do and track your verification progress.</p>
+          {verification && (
+            <div className="mt-4 flex max-w-xs gap-1.5" aria-hidden="true">
+              {[verification.profileReady, documentComplete, status === "VERIFIED"].map((done, i) => (
+                <span
+                  key={i}
+                  className="h-1.5 flex-1 rounded-full"
+                  style={{ background: done ? "#ffd60a" : "rgba(255,255,255,0.18)" }}
+                />
+              ))}
+            </div>
+          )}
         </div>
         {statusText && <span className="workspace-kyc-status">{statusText}</span>}
       </header>

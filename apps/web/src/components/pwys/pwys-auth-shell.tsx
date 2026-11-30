@@ -59,14 +59,19 @@ export function PwysAuthShell({
 
 function Logo({ className }: { className?: string }) {
   return (
-    <Link href="/" className={`pwys-logo ${className ?? ""}`} aria-label="Pay When You See — home">
+    <Link
+      href="/"
+      className={`pwys-logo ${className ?? ""}`}
+      aria-label="Escrow — home"
+      style={{ textDecoration: "none" }}
+    >
       <span className="pwys-logo-mark" aria-hidden>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
           <rect x="4" y="10.5" width="16" height="10" rx="2.5" fill="currentColor" />
           <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </span>
-      Pay&nbsp;When&nbsp;You&nbsp;See
+      Escrow
     </Link>
   );
 }

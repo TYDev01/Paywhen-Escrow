@@ -11,6 +11,7 @@ import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
 import { AgreementsModule } from "./agreements/agreements.module";
 import { TransactionsModule } from "./transactions/transactions.module";
+import { MessagesModule } from "./messages/messages.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { MilestonesModule } from "./milestones/milestones.module";
 import { SupportModule } from "./support/support.module";
@@ -37,6 +38,7 @@ import { HealthModule } from "./health/health.module";
     UsersModule,
     AgreementsModule,
     TransactionsModule,
+    MessagesModule,
     DisputesModule,
     MilestonesModule,
     SupportModule,

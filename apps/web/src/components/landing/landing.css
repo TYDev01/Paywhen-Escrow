@@ -1,0 +1,95 @@
+/* Escrow landing page — ported from the "Escrow Platform Screens" design canvas.
+   All rules are scoped under .lp so the dark landing never leaks into the rest
+   of the app (dashboard, auth, admin keep their own styling). */
+
+.lp {
+  font-family: Inter, system-ui, sans-serif;
+  color: #fff;
+  background: #000;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  width: 100%;
+}
+.lp * { box-sizing: border-box; }
+.lp a { color: #ffd60a; }
+.lp a:hover { color: #f5c400; }
+
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+@keyframes lp-spinRev { to { transform: rotate(-360deg); } }
+@keyframes lp-glow { 0%, 100% { box-shadow: 0 0 80px 20px rgba(255, 214, 10, 0.16); } 50% { box-shadow: 0 0 160px 50px rgba(255, 214, 10, 0.34); } }
+@keyframes lp-floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+@keyframes lp-fadeUp { from { opacity: 0; transform: translateY(32px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes lp-sceneIn { from { opacity: 0; transform: scale(0.92) translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes lp-shackle { 0%, 30% { transform: translateY(-8px); } 50%, 100% { transform: translateY(0); } }
+@keyframes lp-fillBar { 0% { width: 8%; } 100% { width: 100%; } }
+@keyframes lp-drive { 0% { transform: translateX(-30px); } 100% { transform: translateX(30px); } }
+@keyframes lp-coin { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(60px); opacity: 0; } }
+@keyframes lp-marquee { to { transform: translateX(-50%); } }
+@keyframes lp-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@keyframes lp-drift { to { background-position: 28px 56px; } }
+@keyframes lp-toast { 0%, 10% { transform: translateY(-140%); opacity: 0; } 16%, 48% { transform: none; opacity: 1; } 56%, 100% { transform: translateY(-140%); opacity: 0; } }
+@keyframes lp-glass { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+@keyframes lp-draw { 0% { stroke-dashoffset: 220; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes lp-run { 0% { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: calc(100% - 16px); opacity: 0; } }
+
+.lp .in { animation: lp-fadeUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.lp .d1 { animation-delay: 0.08s; }
+.lp .d2 { animation-delay: 0.16s; }
+.lp .d3 { animation-delay: 0.24s; }
+.lp .d4 { animation-delay: 0.36s; }
+.lp .ring { animation: lp-spin 30s linear infinite; }
+.lp .ring2 { animation: lp-spinRev 44s linear infinite; }
+.lp .glow { animation: lp-glow 3.6s ease-in-out infinite; }
+.lp .float { animation: lp-floatY 5s ease-in-out infinite; }
+.lp .float2 { animation: lp-floatY 6s ease-in-out -2s infinite; }
+.lp .float3 { animation: lp-floatY 5.5s ease-in-out -3.5s infinite; }
+.lp .scene { animation: lp-sceneIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.lp .shackle { animation: lp-shackle 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate; }
+.lp .mile { animation: lp-fillBar 4s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate; }
+.lp .drive { animation: lp-drive 2.2s ease-in-out infinite alternate; }
+.lp .coin { animation: lp-coin 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.lp .coin2 { animation-delay: 0.6s; }
+.lp .coin3 { animation-delay: 1.2s; }
+.lp .blink { animation: lp-blink 1.4s ease-in-out infinite; }
+.lp .marquee { animation: lp-marquee 28s linear infinite; }
+.lp .drift { animation: lp-drift 6s linear infinite; }
+.lp .orbit { animation: lp-spin 40s linear infinite; }
+.lp .counter { animation: lp-spinRev 40s linear infinite; }
+.lp .toast { animation: lp-toast 7s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite both; }
+.lp .glass { animation: lp-glass 6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.lp .spark { stroke-dasharray: 220; animation: lp-draw 4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.lp .coinrun { animation: lp-run 2.4s cubic-bezier(0.45, 0, 0.25, 1) infinite; }
+.lp .c2 { animation-delay: 1.2s; }
+
+.lp .show-sm { display: none; }
+
+@supports (animation-timeline: view()) {
+  .lp .reveal { animation: lp-fadeUp linear both; animation-timeline: view(); animation-range: entry 0% cover 26%; }
+}
+
+.lp .btn { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s; }
+.lp .btn:hover { background: #f5c400 !important; }
+.lp .btn:active { transform: scale(0.97); }
+.lp .card { transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.5s; }
+.lp .card:hover { transform: translateY(-6px); }
+.lp .card:hover .zoom { transform: scale(1.06); }
+.lp .zoom { transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+.lp .btn:focus-visible,
+.lp button:focus-visible,
+.lp input:focus-visible,
+.lp a:focus-visible { outline: 3px solid #ffd60a; outline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .lp .navlinks { display: none !important; }
+  .lp .hide-sm { display: none !important; }
+  .lp .show-sm { display: flex !important; }
+
+  /* Keep the header on one line and prevent the CTA / links from wrapping. */
+  .lp header nav { padding-left: 16px; padding-right: 16px; gap: 10px; }
+  .lp header nav a { white-space: nowrap; }
+  .lp header .btn { padding: 9px 14px; font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp * { animation: none !important; transition: none !important; }
+}

@@ -319,6 +319,24 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
         )}
       </main>
+      <nav className="workspace-tabbar" aria-label="Primary">
+        {TAB_ITEMS.map(({ href, label, icon, match }) => {
+          const active = match(pathname);
+          return (
+            <Link key={href} href={href} aria-label={label} aria-current={active ? "page" : undefined}>
+              <WorkspaceIcon name={icon} />
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }
+
+// Mobile bottom tab bar — the four primary destinations from the app mockups.
+const TAB_ITEMS: { href: string; label: string; icon: WorkspaceIconName; match: (p: string) => boolean }[] = [
+  { href: "/dashboard", label: "Home", icon: "overview", match: (p) => p === "/dashboard" },
+  { href: "/dashboard/transactions", label: "Deals", icon: "history", match: (p) => p.startsWith("/dashboard/transactions") },
+  { href: "/dashboard/new", label: "New deal", icon: "plus", match: (p) => p.startsWith("/dashboard/new") },
+  { href: "/dashboard/wallet", label: "Wallet", icon: "wallet", match: (p) => p.startsWith("/dashboard/wallet") },
+];

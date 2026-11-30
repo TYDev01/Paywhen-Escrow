@@ -8,9 +8,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
 import { Input, Field } from "@/components/ui/input";
 import { Container } from "@/components/ui/container";
+
+// Fee shown here is an estimate for the summary card; the exact fee is
+// calculated and recorded on the agreement server-side.
+const FEE_PCT = 1.5;
+
+const CURRENCIES = ["NGN", "USD", "EUR", "GBP", "JPY"] as const;
+const SYMBOL: Record<string, string> = { NGN: "₦", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
+const DAY_OPTIONS = [1, 3, 7, 14];
 
 const schema = z.object({
   title: z.string().min(3, "Give the transaction a title"),
@@ -18,8 +25,8 @@ const schema = z.object({
   category: z.string().min(2, "Enter a category"),
   counterpartyEmail: z.string().email("Enter the other party’s email"),
   creatorRole: z.enum(["BUYER", "SELLER"]),
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 150.00"),
-  currency: z.enum(["USD", "EUR", "GBP", "NGN", "JPY"]),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 150000"),
+  currency: z.enum(CURRENCIES),
   feePayer: z.enum(["BUYER", "SELLER", "SPLIT"]),
   inspectionPeriodHours: z.coerce.number().int().min(1, "At least 1 hour"),
   releaseConditions: z.string().optional(),
@@ -37,16 +44,35 @@ export default function NewEscrowPage() {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       creatorRole: "BUYER",
-      currency: "USD",
+      currency: "NGN",
       feePayer: "BUYER",
       inspectionPeriodHours: 72,
+      amount: "250000",
     },
   });
+
+  const role = watch("creatorRole");
+  const feePayer = watch("feePayer");
+  const currency = watch("currency");
+  const hours = Number(watch("inspectionPeriodHours")) || 0;
+  const amountRaw = watch("amount");
+
+  const isBuyer = role === "BUYER";
+  const amt = Math.max(0, Number(amountRaw) || 0);
+  const fee = (amt * FEE_PCT) / 100;
+  const buyerShare = feePayer === "BUYER" ? fee : feePayer === "SPLIT" ? fee / 2 : 0;
+  const sellerShare = feePayer === "SELLER" ? fee : feePayer === "SPLIT" ? fee / 2 : 0;
+  const total = isBuyer ? amt + buyerShare : amt - sellerShare;
+
+  const sym = SYMBOL[currency] ?? "";
+  const money = (n: number) => `${sym}${Math.round(n).toLocaleString("en-NG")}`;
 
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
@@ -62,100 +88,191 @@ export default function NewEscrowPage() {
   };
 
   return (
-    <Container className="workspace-content max-w-3xl">
-      <Link href="/dashboard" className="text-sm text-fg-muted hover:text-fg">
-        ← Back to dashboard
+    <Container className="workspace-content max-w-xl">
+      <Link
+        href="/dashboard"
+        aria-label="Back to dashboard"
+        className="grid size-11 place-items-center rounded-full bg-surface-muted text-fg transition hover:bg-black hover:text-white"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
       </Link>
-      <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">Create an escrow agreement</h1>
-      <p className="mt-4 text-base leading-relaxed text-fg-muted">
-        Both you and the counterparty must accept the terms before anything progresses to
-        funding. The exact fee is calculated and recorded on the agreement.
-      </p>
+      <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">New deal</h1>
 
       {serverError && (
-        <div role="alert" className="mt-6 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+        <div role="alert" className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
           {serverError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="workspace-panel mt-6 space-y-5 p-5 sm:p-7" noValidate>
-        <Field label="Title" htmlFor="title" error={errors.title?.message}>
-          <Input id="title" {...register("title")} />
+      {/* Keep custom-control values in the form payload. */}
+      <input type="hidden" {...register("creatorRole")} />
+      <input type="hidden" {...register("feePayer")} />
+      <input type="hidden" {...register("inspectionPeriodHours")} />
+
+      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5" noValidate>
+        {/* Role toggle */}
+        <div role="group" aria-label="Your role" className="flex gap-1.5 rounded-full bg-surface-muted p-1.5">
+          {([["BUYER", "I'm buying"], ["SELLER", "I'm selling"]] as const).map(([value, label]) => {
+            const on = role === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setValue("creatorRole", value, { shouldValidate: true })}
+                className={`min-h-11 flex-1 rounded-full text-[0.95rem] font-semibold transition ${
+                  on ? "bg-black text-white shadow-[0_4px_12px_rgba(0,0,0,0.15)]" : "text-fg-muted"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <Field label="What's the deal for?" htmlFor="title" error={errors.title?.message}>
+          <Input id="title" placeholder="iPhone 15 Pro, 256GB" {...register("title")} />
         </Field>
-        <Field label="Description" htmlFor="description" error={errors.description?.message}>
+
+        <Field label="Describe the item or service" htmlFor="description" error={errors.description?.message}>
           <textarea
             id="description"
-            rows={4}
-            className="w-full rounded-md border border-border bg-surface p-3.5 text-sm focus-visible:border-primary focus-visible:outline-none"
+            rows={3}
+            placeholder="Colour, condition, what's included, delivery details…"
+            className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
             {...register("description")}
           />
         </Field>
+
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Category" htmlFor="category" error={errors.category?.message}>
-            <Input id="category" placeholder="e.g. Electronics, Design" {...register("category")} />
+            <Input id="category" placeholder="e.g. Electronics" {...register("category")} />
           </Field>
-          <Field label="Counterparty email" htmlFor="counterpartyEmail" error={errors.counterpartyEmail?.message}>
-            <Input id="counterpartyEmail" type="email" {...register("counterpartyEmail")} />
+          <Field
+            label={isBuyer ? "Seller's email" : "Buyer's email"}
+            htmlFor="counterpartyEmail"
+            error={errors.counterpartyEmail?.message}
+          >
+            <Input id="counterpartyEmail" type="email" placeholder="chidi@example.com" {...register("counterpartyEmail")} />
           </Field>
         </div>
-        <div className="grid gap-5 sm:grid-cols-3">
-          <Field label="I am the" htmlFor="creatorRole" error={errors.creatorRole?.message}>
-            <Select id="creatorRole" {...register("creatorRole")}>
-              <option value="BUYER">Buyer</option>
-              <option value="SELLER">Seller</option>
-            </Select>
-          </Field>
-          <Field label="Amount" htmlFor="amount" error={errors.amount?.message}>
-            <Input id="amount" inputMode="decimal" placeholder="150.00" {...register("amount")} />
-          </Field>
-          <Field label="Currency" htmlFor="currency" error={errors.currency?.message}>
-            <Select id="currency" {...register("currency")}>
-              {["USD", "EUR", "GBP", "NGN", "JPY"].map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+
+        {/* Amount + currency */}
+        <Field label="Amount" htmlFor="amount" error={errors.amount?.message}>
+          <div className="flex gap-2">
+            <Input
+              id="amount"
+              inputMode="decimal"
+              placeholder="250000"
+              className="h-14 flex-1 text-2xl font-bold tracking-tight tabular-nums"
+              {...register("amount")}
+            />
+            <select
+              aria-label="Currency"
+              className="h-14 rounded-xl border border-border bg-surface px-3 text-sm font-semibold focus-visible:border-fg focus-visible:outline-none"
+              {...register("currency")}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
               ))}
-            </Select>
-          </Field>
+            </select>
+          </div>
+        </Field>
+
+        {/* Inspection day chips */}
+        <div>
+          <p className="text-sm font-medium text-fg-muted">Inspection period</p>
+          <div className="mt-1.5 flex gap-2">
+            {DAY_OPTIONS.map((d) => {
+              const on = hours === d * 24;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setValue("inspectionPeriodHours", d * 24, { shouldValidate: true })}
+                  className={`min-h-11 flex-1 rounded-xl text-sm font-semibold transition ${
+                    on ? "border border-black bg-primary text-black" : "border border-border bg-surface text-fg"
+                  }`}
+                >
+                  {d} {d === 1 ? "day" : "days"}
+                </button>
+              );
+            })}
+          </div>
+          {errors.inspectionPeriodHours?.message && (
+            <p className="mt-1.5 text-sm text-danger">{errors.inspectionPeriodHours.message}</p>
+          )}
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Who pays the fee" htmlFor="feePayer" error={errors.feePayer?.message}>
-            <Select id="feePayer" {...register("feePayer")}>
-              <option value="BUYER">Buyer</option>
-              <option value="SELLER">Seller</option>
-              <option value="SPLIT">Split 50/50</option>
-            </Select>
-          </Field>
-          <Field label="Inspection period (hours)" htmlFor="inspectionPeriodHours" error={errors.inspectionPeriodHours?.message}>
-            <Input id="inspectionPeriodHours" type="number" min={1} {...register("inspectionPeriodHours")} />
-          </Field>
+
+        {/* Who pays the fee */}
+        <div>
+          <p className="text-sm font-medium text-fg-muted">Who pays the fee?</p>
+          <div role="group" aria-label="Who pays the fee" className="mt-1.5 flex gap-1.5 rounded-full bg-surface-muted p-1.5">
+            {([["BUYER", "Buyer"], ["SELLER", "Seller"], ["SPLIT", "Split 50/50"]] as const).map(([value, label]) => {
+              const on = feePayer === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setValue("feePayer", value, { shouldValidate: true })}
+                  className={`min-h-10 flex-1 rounded-full text-sm font-semibold transition ${
+                    on ? "bg-primary text-black" : "text-fg-muted"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+
         <Field label="Release conditions (optional)" htmlFor="releaseConditions" error={errors.releaseConditions?.message}>
           <textarea
             id="releaseConditions"
-            rows={3}
-            className="w-full rounded-md border border-border bg-surface p-3.5 text-sm focus-visible:border-primary focus-visible:outline-none"
+            rows={2}
+            placeholder="Anything that must be true before funds are released"
+            className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
             {...register("releaseConditions")}
           />
         </Field>
 
-        <Button type="submit" size="lg" disabled={isSubmitting}>
-          {isSubmitting ? "Creating…" : "Create agreement"}
-        </Button>
+        {/* Fee summary */}
+        <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted p-4 text-[0.95rem]">
+          <div className="flex justify-between">
+            <span className="text-fg-muted">Escrow fee ({FEE_PCT}% est.)</span>
+            <span className="tabular-nums">{money(fee)}</span>
+          </div>
+          <div className="flex justify-between text-lg font-bold">
+            <span>{isBuyer ? "You pay" : "You receive"}</span>
+            <span className="tabular-nums">{money(total)}</span>
+          </div>
+          <p className="text-xs text-fg-muted">Estimate — the exact fee is confirmed on the agreement.</p>
+        </div>
+
+        {/* CTA */}
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="flex h-14 w-full items-center justify-center gap-2.5 rounded-full bg-black text-[1.05rem] font-semibold text-white shadow-[0_14px_30px_rgba(0,0,0,0.2)] transition active:scale-[0.98] disabled:opacity-60"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          {isSubmitting
+            ? "Creating…"
+            : isBuyer
+              ? `Pay ${money(total)} into escrow`
+              : "Send request to buyer"}
+        </button>
+        <p className="pb-2 text-center text-xs text-fg-muted">
+          Funds are released only after delivery is confirmed.
+        </p>
       </form>
     </Container>
   );
 }
-
-const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
-  ({ className, children, ...props }, ref) => (
-    <select
-      ref={ref}
-      className="h-11 w-full rounded-md border border-border bg-surface px-3 text-sm focus-visible:border-primary focus-visible:outline-none"
-      {...props}
-    >
-      {children}
-    </select>
-  ),
-);
-Select.displayName = "Select";

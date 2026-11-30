@@ -1,6 +1,36 @@
+/* ---------------------------------------------------------------------------
+   Workspace palette override — black / white / yellow (#ffd60a) design language,
+   ported from the "Escrow Platform Screens" canvas. Scoped to .workspace so the
+   marketing and auth pages keep their own theme. Yellow is used as a FILL with
+   black text (--primary-fg); links and small text stay near-black for contrast.
+--------------------------------------------------------------------------- */
 .workspace {
+  --bg: 245 245 247;          /* #f5f5f7 */
+  --surface: 255 255 255;
+  --surface-muted: 240 240 242;
+  --border: 224 224 229;
+  --fg: 29 29 31;             /* #1d1d1f */
+  --fg-muted: 110 110 115;    /* #6e6e73 */
+  --primary: 255 214 10;      /* #ffd60a */
+  --primary-fg: 0 0 0;
+  --accent: 255 214 10;
+  --radius-lg: 1.5rem;
+
   min-height: 100svh;
   background: rgb(var(--bg));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.dark .workspace {
+  --bg: 0 0 0;                /* #000 */
+  --surface: 29 29 31;        /* #1d1d1f */
+  --surface-muted: 38 38 42;
+  --border: 54 54 58;
+  --fg: 245 245 247;
+  --fg-muted: 161 161 166;    /* #a1a1a6 */
+  --primary: 255 214 10;
+  --primary-fg: 0 0 0;
+  --accent: 255 214 10;
 }
 
 .workspace-mobile-header {
@@ -117,7 +147,7 @@
 }
 
 .workspace-collapse-toggle:hover {
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   background: rgb(var(--surface-muted));
 }
 
@@ -130,12 +160,12 @@
 }
 
 .workspace-nav-link:hover {
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   background: rgb(var(--surface-muted));
 }
 
 .workspace-nav-link[aria-current] {
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   background: rgb(var(--primary) / 0.12);
 }
 
@@ -163,7 +193,7 @@
   place-items: center;
   border-radius: 50%;
   background: rgb(var(--primary) / 0.15);
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   font-size: .75rem;
   font-weight: 700;
 }
@@ -376,8 +406,8 @@
   gap: 1.25rem;
   overflow: hidden;
   padding: clamp(1.35rem, 3.2vw, 2.5rem);
-  border-radius: 1.1rem;
-  background: linear-gradient(110deg, #211746, #3624a1);
+  border-radius: 1.5rem;
+  background: linear-gradient(135deg, #1d1d1f 0%, #000 100%);
   color: white;
 }
 
@@ -385,7 +415,7 @@
   position: absolute;
   z-index: -1;
   inset: 0 0 0 45%;
-  background: repeating-radial-gradient(ellipse at 105% -80%, #c4b6ff2b 0 1px, transparent 2px 17px);
+  background: repeating-radial-gradient(ellipse at 105% -80%, rgba(255, 214, 10, 0.17) 0 1px, transparent 2px 17px);
   mask-image: linear-gradient(to right, transparent, #000);
   content: "";
 }
@@ -403,7 +433,7 @@
 .workspace-hero p,
 .workspace-page-heading p {
   margin-top: .6rem;
-  color: #e6e0ff;
+  color: #a1a1a6;
   line-height: 1.55;
 }
 
@@ -429,7 +459,7 @@
 .workspace-panel {
   min-width: 0;
   border: 1px solid rgb(var(--border));
-  border-radius: .9rem;
+  border-radius: 1.25rem;
   background: rgb(var(--surface));
 }
 
@@ -443,9 +473,9 @@
   justify-content: center;
   min-height: 100%;
   padding: 1.5rem;
-  border-radius: .9rem;
+  border-radius: 1.5rem;
   color: #fff;
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #2e1065 100%);
+  background: linear-gradient(135deg, #1d1d1f 0%, #000 100%);
 }
 
 .dashboard-create-art {
@@ -536,7 +566,7 @@
   place-items: center;
   border-radius: .65rem;
   background: rgb(var(--primary) / 0.12);
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
 }
 
 [data-tone="open"] .workspace-tile-icon { background: rgb(var(--warning) / 0.18); color: rgb(var(--warning)); }
@@ -565,7 +595,7 @@
   align-items: center;
   min-height: 2.5rem;
   gap: .35rem;
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   font-size: .875rem;
   font-weight: 650;
 }
@@ -851,7 +881,7 @@
   place-items: center;
   border-radius: 50%;
   background: rgb(var(--primary) / 0.12);
-  color: rgb(var(--primary));
+  color: rgb(var(--fg));
   font-size: .875rem;
   font-weight: 700;
 }
@@ -923,7 +953,7 @@
   border-radius: 50%;
   border: 2px solid rgb(var(--surface));
   background: rgb(var(--primary));
-  color: #fff;
+  color: #000;
 }
 
 .profile-picture-camera svg { width: .85rem; height: .85rem; }
@@ -976,3 +1006,66 @@
 }
 
 .workspace-upload-form [role="alert"] { color: rgb(var(--danger)); }
+
+/* ---------------------------------------------------------------------------
+   Mobile floating bottom tab bar (ported from the app mockups). Shows only on
+   narrow screens; the desktop sidebar replaces it at >= 55rem.
+--------------------------------------------------------------------------- */
+.workspace-tabbar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 50;
+  height: 68px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  border-radius: 24px;
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
+}
+
+.workspace-tabbar a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: #a1a1a6;
+  transition: color .2s ease, background .2s ease;
+}
+
+.workspace-tabbar a[aria-current] {
+  color: #ffd60a;
+  background: rgba(255, 214, 10, 0.14);
+}
+
+.workspace-tabbar a:active { transform: scale(.95); }
+.workspace-tabbar svg { width: 22px; height: 22px; }
+
+/* Keep page content clear of the floating bar on mobile. */
+@media (max-width: 54.99rem) {
+  .workspace-content { padding-bottom: 7rem; }
+}
+
+@media (min-width: 55rem) {
+  .workspace-tabbar { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tabbar a { transition: none; }
+}
+
+/* Transaction tracker — pulsing ring on the active progress step (app mockup). */
+@keyframes tracker-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+.tracker-ping { animation: tracker-ping 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .tracker-ping { animation: none; }
+}

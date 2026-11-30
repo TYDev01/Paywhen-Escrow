@@ -33,12 +33,15 @@ const statusTone: Record<DisputeSummary["status"], string> = {
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 
+const DISPUTE_REASONS = ["Item never arrived", "Not as described", "Item is damaged", "Something else"];
+
 export default function DisputesPage() {
   const { data: txData } = useTransactions();
   const [disputes, setDisputes] = useState<DisputeSummary[]>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [transactionId, setTransactionId] = useState("");
+  const [category, setCategory] = useState(DISPUTE_REASONS[1]);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
@@ -60,9 +63,10 @@ export default function DisputesPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
-      await authedFetch("/disputes", { method: "POST", body: JSON.stringify({ transactionId, reason: reason.trim() }) });
+      await authedFetch("/disputes", { method: "POST", body: JSON.stringify({ transactionId, reason: `${category}: ${reason.trim()}` }) });
       setTransactionId("");
       setReason("");
+      setCategory(DISPUTE_REASONS[1]);
       setFeedback({ error: false, message: "Dispute opened." });
       setAttempt((v) => v + 1);
     } catch (err) {
@@ -85,21 +89,53 @@ export default function DisputesPage() {
 
       <section className="workspace-panel" aria-labelledby="open-dispute-title">
        <div className="workspace-panel-body">
-        <h2 id="open-dispute-title">Open a dispute</h2>
-        <form onSubmit={openDispute} className="workspace-upload-form mt-3" style={{ maxWidth: "100%" }}>
-          <label className="workspace-upload-label" htmlFor="dispute-tx">Transaction</label>
-          <select id="dispute-tx" className="workspace-upload-select" value={transactionId} disabled={submitting}
-            onChange={(e) => setTransactionId(e.target.value)}>
-            <option value="">Choose a transaction</option>
-            {openableTx.map((t) => (
-              <option key={t.id} value={t.id}>{t.title} · {t.reference} · {displayAmount(t.amountMinor, t.currency)}</option>
-            ))}
-          </select>
-          <label className="workspace-upload-label" htmlFor="dispute-reason">What went wrong?</label>
-          <textarea id="dispute-reason" rows={3} value={reason} disabled={submitting}
-            className="w-full rounded-md border border-border bg-surface p-3 text-sm focus-visible:border-primary focus-visible:outline-none"
-            placeholder="Describe the issue and what resolution you want." onChange={(e) => setReason(e.target.value)} />
-          <Button type="submit" disabled={submitting}>{submitting ? "Opening…" : "Open dispute"}</Button>
+        <h2 id="open-dispute-title">What went wrong?</h2>
+        <p className="mt-1 text-sm text-fg-muted">
+          The money stays <span className="font-semibold text-fg">frozen</span> while our team reviews. Nobody gets paid until it&rsquo;s settled.
+        </p>
+        <form onSubmit={openDispute} className="mt-4 space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-fg" htmlFor="dispute-tx">Transaction</label>
+            <select id="dispute-tx"
+              className="h-12 w-full rounded-xl border border-border bg-surface px-3 text-sm focus-visible:border-fg focus-visible:outline-none"
+              value={transactionId} disabled={submitting}
+              onChange={(e) => setTransactionId(e.target.value)}>
+              <option value="">Choose a transaction</option>
+              {openableTx.map((t) => (
+                <option key={t.id} value={t.id}>{t.title} · {t.reference} · {displayAmount(t.amountMinor, t.currency)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div role="radiogroup" aria-label="Reason" className="space-y-2">
+            {DISPUTE_REASONS.map((r) => {
+              const on = category === r;
+              return (
+                <button key={r} type="button" role="radio" aria-checked={on} disabled={submitting}
+                  onClick={() => setCategory(r)}
+                  className={`flex min-h-[50px] w-full items-center gap-3 rounded-2xl px-4 text-left text-[0.95rem] font-medium transition ${
+                    on ? "border-2 border-black bg-surface-muted" : "border border-border bg-surface"
+                  }`}>
+                  <span className={`grid size-5 flex-none place-items-center rounded-full transition ${
+                    on ? "border-[6px] border-black bg-primary" : "border-2 border-border bg-surface"
+                  }`} />
+                  <span>{r}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-sm font-medium text-fg" htmlFor="dispute-reason">Tell us more</label>
+            <textarea id="dispute-reason" rows={3} value={reason} disabled={submitting}
+              className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
+              placeholder="What happened, and what resolution you want. (At least 10 characters.)" onChange={(e) => setReason(e.target.value)} />
+          </div>
+
+          <button type="submit" disabled={submitting}
+            className="flex h-14 w-full items-center justify-center rounded-full bg-black text-[1.05rem] font-semibold text-white transition active:scale-[0.98] disabled:opacity-60">
+            {submitting ? "Submitting…" : "Submit dispute"}
+          </button>
           {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-danger" : "text-success"}>{feedback.message}</p>}
         </form>
        </div>

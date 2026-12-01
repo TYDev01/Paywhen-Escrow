@@ -46,6 +46,7 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
   const [deliveryValue, setDeliveryValue] = useState("");
   const [deliveryUnit, setDeliveryUnit] = useState<"days" | "weeks">("days");
   const [milestones, setMilestones] = useState<MilestoneRow[]>([{ key: crypto.randomUUID(), title: "", amount: "" }]);
+  const [requirements, setRequirements] = useState<{ key: string; title: string; detail: string }[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -127,6 +128,10 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
     if (files.length) {
       payload.images = files.map((f) => ({ fileName: f.name, contentType: f.type, sizeBytes: f.size }));
     }
+    const reqs = requirements
+      .map((r) => ({ title: r.title.trim(), detail: r.detail.trim() || undefined }))
+      .filter((r) => r.title.length >= 2);
+    if (reqs.length) payload.requirements = reqs;
 
     setSubmitting(true);
     try {
@@ -231,6 +236,52 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
             <textarea id="esc-desc" rows={3} placeholder="Write a description" value={description} onChange={(e) => setDescription(e.target.value)}
               className="w-full rounded border border-border bg-surface p-3 text-sm focus-visible:border-primary focus-visible:outline-none" />
           </Labeled>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold">Requirements / features <span className="font-normal text-fg-muted">(optional)</span></span>
+            </div>
+            <p className="mt-0.5 text-xs text-fg-muted">List the key features or deliverables for this deal. You can tick each one off as you deliver.</p>
+            {requirements.length > 0 && (
+              <div className="mt-2 space-y-2">
+                {requirements.map((r, i) => (
+                  <div key={r.key} className="rounded border border-border bg-surface p-2">
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder={`Requirement ${i + 1} — e.g. 256GB, factory unlocked`}
+                        value={r.title}
+                        onChange={(e) => setRequirements((rows) => rows.map((x) => (x.key === r.key ? { ...x, title: e.target.value } : x)))}
+                        className="h-10 !rounded"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove requirement ${i + 1}`}
+                        onClick={() => setRequirements((rows) => rows.filter((x) => x.key !== r.key))}
+                        className="grid size-10 shrink-0 place-items-center rounded border border-border text-fg-muted hover:bg-surface-muted"
+                      >
+                        <WorkspaceIcon name="close" className="size-4" />
+                      </button>
+                    </div>
+                    <input
+                      placeholder="Add a note (optional)"
+                      value={r.detail}
+                      onChange={(e) => setRequirements((rows) => rows.map((x) => (x.key === r.key ? { ...x, detail: e.target.value } : x)))}
+                      className="mt-2 w-full rounded border border-border bg-surface px-3 py-2 text-sm focus-visible:border-primary focus-visible:outline-none"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => setRequirements((rows) => [...rows, { key: crypto.randomUUID(), title: "", detail: "" }])}
+            >
+              <WorkspaceIcon name="plus" className="size-4" /> Add requirement
+            </Button>
+          </div>
 
           <Labeled label="Delivery timeline" htmlFor="esc-delivery">
             <div className="flex gap-2">

@@ -59,7 +59,7 @@ function stepDotStyle(on: boolean, done: boolean) {
   return `flex:none;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;transition:all .5s;background:${on ? "#ffd60a" : done ? "#000" : "#e8e8ed"};color:${on ? "#000" : done ? "#ffd60a" : "#6e6e73"}`;
 }
 function payerStyle(on: boolean) {
-  return `flex:1;min-height:44px;border:0;border-radius:999px;cursor:pointer;font:600 15px Inter,sans-serif;transition:all .35s cubic-bezier(.22,1,.36,1);background:${on ? "#ffd60a" : "transparent"};color:${on ? "#000" : "#d2d2d7"}`;
+  return `flex:1;min-height:44px;border:0;border-radius:999px;cursor:pointer;font-weight:600;font-size:15px;font-family:var(--font-sans);transition:all .35s cubic-bezier(.22,1,.36,1);background:${on ? "#ffd60a" : "transparent"};color:${on ? "#000" : "#d2d2d7"}`;
 }
 function heroChipStyle(cur: number) {
   const bright = cur === 3 || cur === 4;
@@ -241,7 +241,7 @@ const payerButtons = [
 const faqItems = FAQS.map(
   ([q, a], i) =>
     `<div style="border-bottom: 1px solid #d2d2d7">
-<button data-faq="${i}" aria-expanded="${i === 0 ? "true" : "false"}" style="width: 100%; background: none; border: 0; padding: 26px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; font: 600 20px Inter, sans-serif; color: #1d1d1f; text-align: left; cursor: pointer; letter-spacing: -0.01em">
+<button data-faq="${i}" aria-expanded="${i === 0 ? "true" : "false"}" style="width: 100%; background: none; border: 0; padding: 26px 0; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-weight: 600; font-size: 20px; font-family: var(--font-sans); color: #1d1d1f; text-align: left; cursor: pointer; letter-spacing: -0.01em">
 <span>${q}</span><span data-faq-icon aria-hidden="true" style="flex: none; font-size: 28px; font-weight: 300; color: #1d1d1f; transition: transform .4s cubic-bezier(.22,1,.36,1); transform: rotate(${i === 0 ? 45 : 0}deg)">+</span>
 </button>
 <p data-faq-answer="${i}" style="margin: 0; padding: 0 0 26px; font-size: 17px; line-height: 1.6; color: #6e6e73; max-width: 680px; display: ${i === 0 ? "block" : "none"}">${a}</p>
@@ -376,7 +376,7 @@ const MARKUP = `
 <h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">"Send the money first" shouldn't be a gamble.</h2>
 <p style="margin: 24px auto 0; max-width: 640px; font-size: 21px; line-height: 1.5; color: #6e6e73">Online deals between strangers go wrong when one side has to trust the other. Escrow removes that leap of faith.</p>
 </div>
-<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px">
+<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px">
 <div class="card reveal" style="background: #f5f5f7; border-radius: 32px; padding: 44px">
 <div style="display: flex; align-items: center; gap: 14px"><div style="width: 52px; height: 52px; border-radius: 16px; background: #e8e8ed; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6e6e73" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></div><h3 style="margin: 0; font-size: 26px; letter-spacing: -0.02em">Paying directly</h3></div>
 <div style="margin-top: 30px; display: flex; flex-direction: column; gap: 18px; font-size: 17px; line-height: 1.45">
@@ -405,7 +405,7 @@ const MARKUP = `
 <p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">How it works</p>
 <h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Five steps. Zero guesswork.</h2>
 </div>
-<div class="reveal" style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px; align-items: stretch">
+<div class="reveal" style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px; align-items: stretch">
 <div style="background: #000; color: #fff; border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 28px; min-height: 560px; box-shadow: 0 30px 80px rgba(0,0,0,0.18); position: relative; overflow: hidden">
 <div aria-hidden="true" style="position: absolute; left: 50%; top: 40%; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,10,0.16), rgba(255,214,10,0) 65%)"></div>
 <div style="position: relative; height: 260px; display: flex; align-items: center; justify-content: center">
@@ -505,7 +505,7 @@ const MARKUP = `
 </div>
 </div>
 </div>
-<div style="margin-top: 100px; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 32px; text-align: left">
+<div style="margin-top: 100px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 32px; text-align: left">
 <div class="reveal"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"></path></svg><h3 style="margin: 14px 0 6px; font-size: 19px">Live tracking</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">See where every deal stands, from payment to payout.</p></div>
 <div class="reveal"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.2A8 8 0 1 1 21 12z"></path></svg><h3 style="margin: 14px 0 6px; font-size: 19px">Built-in chat</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">Agree on details in one place. Messages double as evidence.</p></div>
 <div class="reveal"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21a2 2 0 0 0 4 0"></path></svg><h3 style="margin: 14px 0 6px; font-size: 19px">Instant alerts</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">SMS, email and push the moment anything changes.</p></div>
@@ -520,7 +520,7 @@ const MARKUP = `
 <div style="max-width: 680px"><p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">Use cases</p><h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">If money changes hands, we've got it.</h2></div>
 <a href="/register" style="font-size: 17px; color: #1d1d1f; text-decoration: none; font-weight: 500">Start any deal ›</a>
 </div>
-<div style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 20px">
+<div style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
 <div style="height: 240px; background: linear-gradient(160deg, #1d1d1f 0%, #000 100%); display: flex; align-items: center; justify-content: center; overflow: hidden">
 <svg class="zoom" role="img" aria-label="Illustration of a smartphone and earbuds" width="240" height="200" viewBox="0 0 240 200" fill="none">
@@ -605,8 +605,8 @@ const MARKUP = `
 <h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Your money never sits with a stranger.</h2>
 <p style="margin: 24px 0 0; font-size: 21px; line-height: 1.5; color: #a1a1a6">Every payment is held in a separate account until both sides are satisfied. Here is exactly how we protect it.</p>
 </div>
-<div class="reveal" style="flex: 1 1 420px; display: flex; justify-content: center">
-<div style="position: relative; width: 380px; height: 380px; max-width: 100%">
+<div class="reveal" style="flex: 1 1 420px; min-width: 0; display: flex; justify-content: center">
+<div style="position: relative; width: min(380px, 100%); aspect-ratio: 1 / 1; max-width: 100%; overflow: hidden">
 <div class="ring" aria-hidden="true" style="position: absolute; inset: 0; border-radius: 50%; border: 1px dashed rgba(255,214,10,0.35)"></div>
 <div class="ring2" aria-hidden="true" style="position: absolute; inset: 40px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.06); border-top-color: #ffd60a"></div>
 <div class="glow" style="position: absolute; inset: 80px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #2a2a2c, #111 70%); border: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center">
@@ -615,7 +615,7 @@ const MARKUP = `
 </div>
 </div>
 </div>
-<div style="margin-top: 80px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px">
+<div style="margin-top: 80px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 16px">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18M12 3l9 5H3z"></path></svg>
 <h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Funds held separately</h3>
@@ -646,7 +646,7 @@ const MARKUP = `
 <p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">Features</p>
 <h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Built for every kind of deal.</h2>
 </div>
-<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px">
+<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="grid-column: 1 / -1; background: #000; color: #fff; border-radius: 32px; padding: 48px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: space-between">
 <div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each part is released as it's delivered.</p></div>
 <div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 14px">
@@ -677,7 +677,7 @@ const MARKUP = `
 </div>
 <div class="reveal" style="flex: 1 1 420px; background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 32px; padding: 40px; box-shadow: 0 40px 100px rgba(255,214,10,0.07)">
 <label for="lp-amt" style="display: block; font-size: 14px; color: #a1a1a6">Deal amount (₦)</label>
-<input id="lp-amt" type="number" min="0" value="250000" style="margin-top: 10px; width: 100%; background: #000; color: #fff; border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 18px 20px; font: 600 28px Inter, sans-serif; letter-spacing: -0.02em">
+<input id="lp-amt" type="number" min="0" value="250000" style="margin-top: 10px; width: 100%; background: #000; color: #fff; border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 18px 20px; font-weight: 600; font-size: 28px; font-family: var(--font-sans); letter-spacing: -0.02em">
 <div style="margin-top: 24px; font-size: 14px; color: #a1a1a6">Who pays the fee?</div>
 <div role="group" aria-label="Who pays the fee" style="margin-top: 10px; display: flex; gap: 8px; background: #000; padding: 6px; border-radius: 999px">${payerButtons}</div>
 <div style="margin-top: 28px; display: flex; flex-direction: column; gap: 14px; font-size: 17px">
@@ -693,7 +693,7 @@ const MARKUP = `
 <section id="disputes" style="background: #f5f5f7; color: #1d1d1f; padding: 160px 24px">
 <div style="max-width: 1120px; margin: 0 auto">
 <div class="reveal" style="max-width: 760px"><p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">If something goes wrong</p><h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Disputes, handled calmly.</h2></div>
-<div style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px">
+<div style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">1</div><h3 style="margin: 20px 0 8px; font-size: 20px">Raise a dispute</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Either side can open one before funds are released.</p></div>
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">2</div><h3 style="margin: 20px 0 8px; font-size: 20px">Funds stay frozen</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">No one can move the money while it's under review.</p></div>
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">3</div><h3 style="margin: 20px 0 8px; font-size: 20px">Share your evidence</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Photos, chats, receipts. Both sides are heard.</p></div>
@@ -705,7 +705,7 @@ const MARKUP = `
 <section style="background: #000; padding: 160px 24px">
 <div style="max-width: 1200px; margin: 0 auto">
 <div class="reveal" style="text-align: center; max-width: 760px; margin: 0 auto"><p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #ffd60a">Stories</p><h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Deals that just worked.</h2></div>
-<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">${storyCards}</div>
+<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px">${storyCards}</div>
 </div>
 </section>
 
@@ -742,14 +742,14 @@ ${faqItems}
 
 <footer style="background: #0a0a0a; border-top: 1px solid rgba(255,255,255,0.08); padding: 72px 24px 40px; font-size: 14px; color: #a1a1a6">
 <div style="max-width: 1200px; margin: 0 auto">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 40px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 40px">
 <div style="display: flex; flex-direction: column; gap: 14px"><img src="/logo.png" alt="Pay When You See" style="height: 40px; width: auto; align-self: flex-start" /><span style="line-height: 1.6">Safe payments for deals between people who've never met.</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Product</span><a href="#how" style="color: #a1a1a6; text-decoration: none">How it works</a><a href="#fees" style="color: #a1a1a6; text-decoration: none">Fees</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Business API</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Mobile app</a></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Support</span><a href="/contact" style="color: #a1a1a6; text-decoration: none">Help centre</a><a href="#disputes" style="color: #a1a1a6; text-decoration: none">Disputes</a><a href="/contact" style="color: #a1a1a6; text-decoration: none">Contact us</a><span>[support email · phone]</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Legal</span><a href="/terms" style="color: #a1a1a6; text-decoration: none">Terms of service</a><a href="/privacy" style="color: #a1a1a6; text-decoration: none">Privacy policy</a><a href="/escrow-agreement" style="color: #a1a1a6; text-decoration: none">Escrow agreement</a></div>
 </div>
 <div style="margin-top: 56px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
-<span>© 2026 Escrow. [Company registration / licence number]</span><span>Made in Uyo, Nigeria</span>
+<span>© 2026 Pay When You See. [Company registration / licence number]</span><span>Made in Uyo, Nigeria</span>
 </div>
 </div>
 </footer>

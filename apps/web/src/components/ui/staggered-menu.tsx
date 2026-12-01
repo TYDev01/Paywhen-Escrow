@@ -204,11 +204,11 @@ export function StaggeredMenu({
           ref={panelRef}
           id={panelId}
           className="staggered-menu-panel"
-          aria-label="Explore Escrow"
+          aria-label="Explore Pay When You See"
           aria-hidden={!open}
           inert={!open}
         >
-          <p className="sm-panel-title">Explore Escrow</p>
+          <p className="sm-panel-title">Explore Pay When You See</p>
           <ul className="sm-panel-list" data-numbering={displayItemNumbering || undefined}>
             {items.map(({ label, link, ariaLabel }) => (
               <li className="sm-panel-itemWrap" key={link}>

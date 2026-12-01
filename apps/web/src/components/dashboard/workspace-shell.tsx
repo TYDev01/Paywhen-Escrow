@@ -212,7 +212,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         }}>
         <div className="workspace-sidebar-brand">
           {collapsed ? (
-            <Link href="/" aria-label="Escrow home" className="text-primary">
+            <Link href="/" aria-label="Pay When You See home" className="text-primary">
               <BrandMark className="size-8" />
             </Link>
           ) : (

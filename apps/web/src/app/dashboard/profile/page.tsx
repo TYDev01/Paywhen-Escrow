@@ -79,7 +79,7 @@ export default function ProfilePage() {
   return (
     <div className="workspace-content workspace-settings">
       <header className="workspace-page-heading">
-        <div><h1>Profile</h1><p>Manage the personal details on your Escrow account.</p></div>
+        <div><h1>Profile</h1><p>Manage the personal details on your Pay When You See account.</p></div>
       </header>
       <div className="workspace-settings-grid">
         <section className="workspace-panel" aria-labelledby="personal-details-title">

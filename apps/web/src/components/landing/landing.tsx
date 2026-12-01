@@ -178,11 +178,28 @@ export function Landing() {
       });
     });
 
+    // ---- Back to top --------------------------------------------------
+    const topBtn = $("#lp-top");
+    const header = $("#lp-header");
+    const onScroll = () => {
+      const y = window.scrollY;
+      topBtn?.classList.toggle("show", y > 600);
+      header?.classList.toggle("scrolled", y > 20);
+    };
+    topBtn?.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
     renderStep();
     renderFee();
     renderFaq();
 
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
   }, []);
 
   return <div className="lp" ref={ref} dangerouslySetInnerHTML={{ __html: MARKUP }} />;
@@ -244,11 +261,10 @@ const storyCards = STORIES.map(
 ).join("");
 
 const MARKUP = `
-<header style="position: sticky; top: 0; z-index: 20; background: rgba(0,0,0,0.72); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid rgba(255,255,255,0.1)">
-<nav aria-label="Main" style="max-width: 1200px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 24px">
-<a href="#top" style="display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; font-size: 19px; letter-spacing: -0.02em">
-<span style="width: 28px; height: 28px; border-radius: 8px; background: #ffd60a; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></span>
-Escrow
+<header id="lp-header" class="lp-header">
+<nav aria-label="Main" class="lp-nav">
+<a href="#top" aria-label="Pay When You See — home" style="display: flex; align-items: center; text-decoration: none">
+<img src="/logo.png" alt="Pay When You See" style="height: 34px; width: auto; display: block" />
 </a>
 <div class="navlinks" style="display: flex; gap: 32px; font-size: 14px">
 <a href="#how" style="color: #d2d2d7; text-decoration: none">How it works</a>
@@ -727,7 +743,7 @@ ${faqItems}
 <footer style="background: #0a0a0a; border-top: 1px solid rgba(255,255,255,0.08); padding: 72px 24px 40px; font-size: 14px; color: #a1a1a6">
 <div style="max-width: 1200px; margin: 0 auto">
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 40px">
-<div style="display: flex; flex-direction: column; gap: 14px"><span style="color: #fff; font-weight: 700; font-size: 18px">Escrow</span><span style="line-height: 1.6">Safe payments for deals between people who've never met.</span></div>
+<div style="display: flex; flex-direction: column; gap: 14px"><img src="/logo.png" alt="Pay When You See" style="height: 40px; width: auto; align-self: flex-start" /><span style="line-height: 1.6">Safe payments for deals between people who've never met.</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Product</span><a href="#how" style="color: #a1a1a6; text-decoration: none">How it works</a><a href="#fees" style="color: #a1a1a6; text-decoration: none">Fees</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Business API</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Mobile app</a></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Support</span><a href="/contact" style="color: #a1a1a6; text-decoration: none">Help centre</a><a href="#disputes" style="color: #a1a1a6; text-decoration: none">Disputes</a><a href="/contact" style="color: #a1a1a6; text-decoration: none">Contact us</a><span>[support email · phone]</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Legal</span><a href="/terms" style="color: #a1a1a6; text-decoration: none">Terms of service</a><a href="/privacy" style="color: #a1a1a6; text-decoration: none">Privacy policy</a><a href="/escrow-agreement" style="color: #a1a1a6; text-decoration: none">Escrow agreement</a></div>
@@ -737,4 +753,5 @@ ${faqItems}
 </div>
 </div>
 </footer>
+<button id="lp-top" type="button" aria-label="Back to top" title="Back to top"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
 `;

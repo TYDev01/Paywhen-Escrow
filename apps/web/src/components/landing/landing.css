@@ -7,7 +7,10 @@
   color: #fff;
   background: #000;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  /* No overflow clipping here: the decorative overflow is already contained
+     by each section's own `overflow: hidden`. Clipping on .lp (an ancestor of
+     the sticky header) would both break `position: sticky` and disable the
+     header's frosted-glass `backdrop-filter`. */
   width: 100%;
 }
 .lp * { box-sizing: border-box; }
@@ -18,7 +21,7 @@
 @keyframes lp-spinRev { to { transform: rotate(-360deg); } }
 @keyframes lp-glow { 0%, 100% { box-shadow: 0 0 80px 20px rgba(255, 214, 10, 0.16); } 50% { box-shadow: 0 0 160px 50px rgba(255, 214, 10, 0.34); } }
 @keyframes lp-floatY { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
-@keyframes lp-fadeUp { from { opacity: 0; transform: translateY(32px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes lp-fadeUp { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
 @keyframes lp-sceneIn { from { opacity: 0; transform: scale(0.92) translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes lp-shackle { 0%, 30% { transform: translateY(-8px); } 50%, 100% { transform: translateY(0); } }
 @keyframes lp-fillBar { 0% { width: 8%; } 100% { width: 100%; } }
@@ -79,15 +82,79 @@
 .lp input:focus-visible,
 .lp a:focus-visible { outline: 3px solid #ffd60a; outline-offset: 3px; }
 
+/* Header: transparent at the top, floating frosted-glass pill on scroll. */
+.lp .lp-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 0;
+  transition: padding 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lp .lp-header.scrolled { padding: 12px 16px; }
+
+.lp .lp-nav {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  transition: background 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.4s, box-shadow 0.4s, backdrop-filter 0.4s;
+}
+.lp .lp-header.scrolled .lp-nav {
+  background: rgba(10, 10, 12, 0.55);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
 @media (max-width: 760px) {
   .lp .navlinks { display: none !important; }
   .lp .hide-sm { display: none !important; }
   .lp .show-sm { display: flex !important; }
 
   /* Keep the header on one line and prevent the CTA / links from wrapping. */
-  .lp header nav { padding-left: 16px; padding-right: 16px; gap: 10px; }
-  .lp header nav a { white-space: nowrap; }
-  .lp header .btn { padding: 9px 14px; font-size: 13px; }
+  .lp .lp-nav { padding-left: 16px; padding-right: 16px; gap: 10px; }
+  .lp .lp-nav a { white-space: nowrap; }
+  .lp .lp-header .btn { padding: 9px 14px; font-size: 13px; }
+}
+
+.lp #lp-top {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffd60a;
+  color: #000;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px);
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.35s, background 0.2s;
+}
+.lp #lp-top.show { opacity: 1; visibility: visible; transform: none; }
+.lp #lp-top:hover { background: #f5c400; }
+.lp #lp-top:active { transform: scale(0.94); }
+
+@media (max-width: 760px) {
+  .lp #lp-top { right: 16px; bottom: 16px; width: 46px; height: 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

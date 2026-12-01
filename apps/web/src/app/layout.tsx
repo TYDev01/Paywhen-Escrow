@@ -10,6 +10,10 @@ export const metadata: Metadata = {
   },
   description:
     "A modern escrow platform that holds payment until both sides are satisfied. Buyer protection, seller protection, transparent fees.",
+  icons: {
+    icon: [{ url: "/favicon.png", type: "image/png" }],
+    apple: [{ url: "/favicon.png" }],
+  },
 };
 
 export const viewport: Viewport = {

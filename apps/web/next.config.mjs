@@ -15,6 +15,17 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      {
+        // Static brand assets rarely change; let browsers/CDN cache them instead
+        // of re-validating on every page load. Served stale while revalidating.
+        source: "/:file(logo.png|favicon.png)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
     ];
   },
 };

@@ -62,7 +62,7 @@ function Logo({ className }: { className?: string }) {
     <Link
       href="/"
       className={`pwys-logo ${className ?? ""}`}
-      aria-label="Escrow — home"
+      aria-label="Pay When You See — home"
       style={{ textDecoration: "none" }}
     >
       <span className="pwys-logo-mark" aria-hidden>
@@ -71,7 +71,7 @@ function Logo({ className }: { className?: string }) {
           <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       </span>
-      Escrow
+      Pay When You See
     </Link>
   );
 }

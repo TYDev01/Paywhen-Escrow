@@ -23,7 +23,7 @@ export function Brand() {
   return (
     <Link href="/" className="inline-flex w-fit items-center gap-2 font-display text-[1.7rem] font-bold leading-none tracking-[-0.07em]">
       <BrandMark className="size-8 text-primary" />
-      Escrow
+      Pay When You See
     </Link>
   );
 }

@@ -1,12 +1,32 @@
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./editorial.css";
 import { RouteProgress } from "@/components/ui/route-progress";
 
+// Self-hosted via next/font/local using woff2 files committed to the repo
+// (src/fonts). This keeps the build network-independent — no fetch from Google
+// at build time — while still giving next/font's benefits: no third-party
+// request, no render-blocking stylesheet, and no layout shift. The files are the
+// `latin` subset of the variable fonts. Exposed as CSS variables that globals.css
+// maps onto --font-sans / --font-display.
+const inter = localFont({
+  src: "../fonts/inter-latin.woff2",
+  weight: "100 900",
+  display: "swap",
+  variable: "--font-inter",
+});
+const spaceGrotesk = localFont({
+  src: "../fonts/space-grotesk-latin.woff2",
+  weight: "300 700",
+  display: "swap",
+  variable: "--font-space-grotesk",
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Escrow — Secure payments for buyers and sellers",
-    template: "%s · Escrow",
+    default: "Pay When You See — Secure payments for buyers and sellers",
+    template: "%s · Pay When You See",
   },
   description:
     "A modern escrow platform that holds payment until both sides are satisfied. Buyer protection, seller protection, transparent fees.",
@@ -24,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <head>
         {/*
           Apply the saved (or OS-preferred) theme before first paint so pages
@@ -35,17 +55,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('escrow.theme');var d=t==='dark'||(!t&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`,
           }}
-        />
-        {/*
-          Fonts are loaded at runtime via a stylesheet so the build never depends
-          on network access. The CSS variables --font-sans / --font-display name
-          these families and fall back to a system stack if the request fails.
-        */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
         />
       </head>
       <body>

@@ -25,6 +25,13 @@ interface Milestone {
   amountMinor: string;
   status: "PENDING" | "DELIVERED" | "RELEASED" | "CANCELLED";
 }
+interface Requirement {
+  id: string;
+  order: number;
+  title: string;
+  detail: string | null;
+  status: "PENDING" | "MET" | "DECLINED";
+}
 interface ChatPreview {
   id: string;
   body: string;
@@ -36,6 +43,7 @@ interface TxDetail {
   id: string;
   reference: string;
   state: string;
+  viewerRole?: "BUYER" | "SELLER";
   agreement: {
     id: string;
     title: string;
@@ -46,9 +54,22 @@ interface TxDetail {
     feePayer: string;
     payoutType: "SINGLE" | "MILESTONES";
     milestones: Milestone[];
+    requirements: Requirement[];
   };
   stateHistory: StateChange[];
 }
+
+const requirementTone: Record<Requirement["status"], string> = {
+  PENDING: "bg-surface-muted text-fg-muted",
+  MET: "bg-success/15 text-success",
+  DECLINED: "bg-danger/15 text-danger",
+};
+const requirementLabel: Record<Requirement["status"], string> = {
+  PENDING: "Pending",
+  MET: "Met",
+  DECLINED: "Can't do",
+};
+const CLOSED_STATES = ["COMPLETED", "CANCELLED", "REFUNDED"];
 
 const milestoneTone: Record<Milestone["status"], string> = {
   PENDING: "bg-warning/15 text-warning",
@@ -111,6 +132,23 @@ export default function TransactionDetailPage() {
     }
   };
 
+  const setRequirement = async (requirementId: string, status: Requirement["status"]) => {
+    if (!tx) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await authedFetch(`/agreements/${tx.agreement.id}/requirements/${requirementId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await load();
+    } catch (err) {
+      setNotice(err instanceof ApiError ? err.message : "Could not update the requirement.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const fund = async () => {
     if (!tx) return;
     setBusy(true);
@@ -153,6 +191,10 @@ export default function TransactionDetailPage() {
   }
 
   const amount = displayAmount(tx.agreement.amountMinor, tx.agreement.currency);
+  const isSeller = tx.viewerRole === "SELLER";
+  const dealClosed = CLOSED_STATES.includes(tx.state);
+  const requirements = tx.agreement.requirements ?? [];
+  const requirementsMet = requirements.filter((r) => r.status === "MET").length;
 
   return (
     <Container className="workspace-content max-w-4xl">
@@ -223,6 +265,62 @@ export default function TransactionDetailPage() {
         <h2 className="text-sm font-semibold">Description</h2>
         <p className="mt-2 text-sm text-fg-muted">{tx.agreement.description}</p>
       </div>
+
+      {requirements.length > 0 && (
+        <section className="mt-6 rounded-lg border border-border bg-surface p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-bold">Requirements</h2>
+            <span className="tabular-nums text-sm text-fg-muted">{requirementsMet}/{requirements.length} met</span>
+          </div>
+          <p className="mt-1 text-sm text-fg-muted">
+            {isSeller
+              ? "What the buyer needs. Mark each one as you deliver it."
+              : "What you asked for. The seller marks each as they deliver."}
+          </p>
+          <ul className="mt-4 space-y-2.5">
+            {requirements.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-bg p-3.5">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{r.title}</p>
+                  {r.detail && <p className="mt-0.5 text-sm text-fg-muted">{r.detail}</p>}
+                </div>
+                <div className="flex flex-none items-center gap-2">
+                  {isSeller && !dealClosed ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={r.status === "MET"}
+                        onClick={() => setRequirement(r.id, r.status === "MET" ? "PENDING" : "MET")}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                          r.status === "MET" ? "bg-success text-white" : "border border-border text-fg hover:bg-surface-muted"
+                        }`}
+                      >
+                        Met
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={r.status === "DECLINED"}
+                        onClick={() => setRequirement(r.id, r.status === "DECLINED" ? "PENDING" : "DECLINED")}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                          r.status === "DECLINED" ? "bg-danger text-white" : "border border-border text-fg hover:bg-surface-muted"
+                        }`}
+                      >
+                        Can&apos;t do
+                      </button>
+                    </>
+                  ) : (
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${requirementTone[r.status]}`}>
+                      {requirementLabel[r.status]}
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {notice && (
         <div role="status" className="mt-6 rounded-md border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-fg-muted">

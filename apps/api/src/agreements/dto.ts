@@ -22,6 +22,19 @@ export class MilestoneInputDto {
   amount!: string;
 }
 
+export class RequirementInputDto {
+  @IsString() @MinLength(2) @MaxLength(200)
+  title!: string;
+
+  @IsOptional() @IsString() @MaxLength(1000)
+  detail?: string;
+}
+
+export class UpdateRequirementDto {
+  @IsIn(["PENDING", "MET", "DECLINED"])
+  status!: "PENDING" | "MET" | "DECLINED";
+}
+
 export class AgreementImageDto {
   @IsString() @MaxLength(260)
   fileName!: string;
@@ -80,6 +93,14 @@ export class CreateAgreementDto {
   @IsOptional() @IsArray() @ArrayMaxSize(5)
   @ValidateNested({ each: true }) @Type(() => AgreementImageDto)
   images?: AgreementImageDto[];
+
+  /**
+   * The buyer's product requirements / desired features. Captured at creation
+   * and shown to the seller as a checklist to tick off.
+   */
+  @IsOptional() @IsArray() @ArrayMaxSize(30)
+  @ValidateNested({ each: true }) @Type(() => RequirementInputDto)
+  requirements?: RequirementInputDto[];
 
   @IsOptional() @IsString() @MaxLength(2000)
   releaseConditions?: string;

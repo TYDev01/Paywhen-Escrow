@@ -43,6 +43,7 @@ model User {
   supportTickets     SupportTicket[]
   supportMessages    SupportTicketMessage[]
   walletDeposits     WalletDeposit[]
+  requirementsCreated ProductRequirement[] @relation("RequirementsCreated")
 
   @@index([status])
 }
@@ -216,9 +217,36 @@ model EscrowAgreement {
   transaction      Transaction?
   milestones       Milestone[]
   images           AgreementImage[]
+  requirements     ProductRequirement[]
 
   @@index([buyerId])
   @@index([sellerId])
+}
+
+// A product requirement / desired feature the buyer specifies for the deal.
+// Captured when the agreement is created and fixed once the escrow is funded.
+// The seller marks each one MET or DECLINED ("can't do") as a delivery checklist.
+model ProductRequirement {
+  id          String   @id @default(uuid())
+  agreementId String
+  agreement   EscrowAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  order       Int
+  title       String
+  detail      String?
+  status      RequirementStatus @default(PENDING)
+  createdById String
+  createdBy   User     @relation("RequirementsCreated", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([agreementId, order])
+  @@index([agreementId])
+}
+
+enum RequirementStatus {
+  PENDING
+  MET
+  DECLINED
 }
 
 // A stage of a milestone-based escrow. Amounts sum to the agreement total.

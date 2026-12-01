@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
@@ -30,6 +30,10 @@ const schema = z.object({
   feePayer: z.enum(["BUYER", "SELLER", "SPLIT"]),
   inspectionPeriodHours: z.coerce.number().int().min(1, "At least 1 hour"),
   releaseConditions: z.string().optional(),
+  // Buyer's product requirements / desired features. Blank rows are dropped on submit.
+  requirements: z
+    .array(z.object({ title: z.string(), detail: z.string().optional() }))
+    .optional(),
 });
 type FormValues = z.infer<typeof schema>;
 
@@ -46,6 +50,7 @@ export default function NewEscrowPage() {
     handleSubmit,
     watch,
     setValue,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -55,7 +60,13 @@ export default function NewEscrowPage() {
       feePayer: "BUYER",
       inspectionPeriodHours: 72,
       amount: "250000",
+      requirements: [],
     },
+  });
+
+  const { fields: reqFields, append: appendReq, remove: removeReq } = useFieldArray({
+    control,
+    name: "requirements",
   });
 
   const role = watch("creatorRole");
@@ -77,9 +88,17 @@ export default function NewEscrowPage() {
   const onSubmit = async (values: FormValues) => {
     setServerError(null);
     try {
+      // Only the buyer specifies product requirements; drop blank/too-short rows.
+      const requirements =
+        values.creatorRole === "BUYER"
+          ? (values.requirements ?? [])
+              .map((r) => ({ title: r.title.trim(), detail: r.detail?.trim() || undefined }))
+              .filter((r) => r.title.length >= 2)
+          : [];
+      const payload = { ...values, requirements };
       const res = await authedFetch<{ transaction: { id: string } }>("/agreements", {
         method: "POST",
-        body: JSON.stringify(values),
+        body: JSON.stringify(payload),
       });
       router.push(`/dashboard/transactions/${res.transaction.id}`);
     } catch (err) {
@@ -239,6 +258,59 @@ export default function NewEscrowPage() {
             {...register("releaseConditions")}
           />
         </Field>
+
+        {/* Buyer requirements / desired features */}
+        {isBuyer && (
+          <div>
+            <p className="text-sm font-medium text-fg-muted">
+              What do you need? <span className="font-normal text-fg-muted/70">(optional)</span>
+            </p>
+            <p className="mt-0.5 text-xs text-fg-muted">
+              List the features or details you expect. The seller ticks each one off as they deliver.
+            </p>
+            {reqFields.length > 0 && (
+              <ul className="mt-2.5 space-y-2">
+                {reqFields.map((f, i) => (
+                  <li key={f.id} className="rounded-xl border border-border bg-surface p-2.5">
+                    <div className="flex items-start gap-2">
+                      <Input
+                        aria-label={`Requirement ${i + 1}`}
+                        placeholder={`Requirement ${i + 1} — e.g. 256GB, factory unlocked`}
+                        {...register(`requirements.${i}.title` as const)}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove requirement ${i + 1}`}
+                        onClick={() => removeReq(i)}
+                        className="grid size-11 flex-none place-items-center rounded-lg text-fg-muted transition hover:bg-surface-muted hover:text-danger"
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <input
+                      aria-label={`Requirement ${i + 1} note`}
+                      placeholder="Add a note (optional)"
+                      className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:border-fg focus-visible:outline-none"
+                      {...register(`requirements.${i}.detail` as const)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              onClick={() => appendReq({ title: "", detail: "" })}
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-sm font-semibold text-fg transition hover:bg-surface-muted"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add requirement
+            </button>
+          </div>
+        )}
 
         {/* Fee summary */}
         <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted p-4 text-[0.95rem]">

@@ -45,7 +45,12 @@ export class TransactionsService {
     const tx = await this.prisma.transaction.findUnique({
       where: { id },
       include: {
-        agreement: { include: { milestones: { orderBy: { order: "asc" } } } },
+        agreement: {
+          include: {
+            milestones: { orderBy: { order: "asc" } },
+            requirements: { orderBy: { order: "asc" } },
+          },
+        },
         stateHistory: { orderBy: { createdAt: "asc" } },
       },
     });
@@ -56,7 +61,11 @@ export class TransactionsService {
   }
 
   async getForUser(id: string, userId: string) {
-    return this.loadAuthorized(id, userId);
+    const tx = await this.loadAuthorized(id, userId);
+    // Tell the client which side it is on so the UI can show seller-only controls
+    // (e.g. ticking requirements off) without a second request.
+    const viewerRole = tx.agreement.sellerId === userId ? "SELLER" : "BUYER";
+    return { ...tx, viewerRole };
   }
 
   /**
@@ -66,7 +75,14 @@ export class TransactionsService {
   async getByReferenceForUser(reference: string, userId: string) {
     const tx = await this.prisma.transaction.findUnique({
       where: { reference: reference.trim() },
-      include: { agreement: { include: { milestones: { orderBy: { order: "asc" } } } } },
+      include: {
+        agreement: {
+          include: {
+            milestones: { orderBy: { order: "asc" } },
+            requirements: { orderBy: { order: "asc" } },
+          },
+        },
+      },
     });
     if (!tx) throw new NotFoundException("No escrow found for that payment ID");
     const isSeller = tx.agreement.sellerId === userId;
@@ -88,6 +104,9 @@ export class TransactionsService {
       claimable,
       milestones: tx.agreement.milestones.map((m) => ({
         id: m.id, order: m.order, title: m.title, amountMinor: m.amountMinor.toString(), status: m.status,
+      })),
+      requirements: tx.agreement.requirements.map((r) => ({
+        id: r.id, order: r.order, title: r.title, detail: r.detail, status: r.status,
       })),
       updatedAt: tx.updatedAt,
     };

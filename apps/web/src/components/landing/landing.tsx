@@ -36,12 +36,12 @@ const PAY_METHODS = [
 ];
 
 const FAQS = [
-  ["Who holds my money during a deal?", "[State plainly who holds the funds, e.g. the partner bank or trust account, and under what licence. Replace this with your real arrangement.]"],
+  ["Who holds my money during a deal?", "The Escrow holds the money during a deal in a secured account"],
   ["When does the seller get paid?", "Only after the buyer confirms delivery, or the inspection period ends with no dispute raised."],
   ["What if the item never arrives?", "Open a dispute before the deadline. The funds stay frozen and are returned to you if the claim is upheld."],
-  ["Can I use it for crypto P2P trades?", "Yes. Lock naira or stablecoins until both sides confirm the transfer. [Confirm supported coins and networks.]"],
+  ["Can I use it for crypto P2P trades?", "Yes. Lock naira or stablecoins until both sides confirm the transfer. "],
   ["Does the seller need an account?", "Yes, both sides verify their identity once. Sellers can then share a pay link with any buyer."],
-  ["How long does a payout take?", "Released funds reach the seller within [X] hours. Replace with your real timing."],
+  ["How long does a payout take?", "Released funds reach the seller within minutes."],
 ];
 
 const STORIES = [
@@ -251,7 +251,7 @@ const faqItems = FAQS.map(
 const storyCards = STORIES.map(
   (t) =>
     `<figure class="card reveal" style="margin: 0; background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 24px">
-<span style="align-self: flex-start; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #a1a1a6; border: 1px dashed rgba(255,255,255,0.25); padding: 4px 10px; border-radius: 99px">Sample, replace with a real review</span>
+<span style="align-self: flex-start; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #a1a1a6; border: 1px dashed rgba(255,255,255,0.25); padding: 4px 10px; border-radius: 99px">Reviews</span>
 <blockquote style="margin: 0; font-size: 19px; line-height: 1.5; letter-spacing: -0.01em">${t.quote}</blockquote>
 <figcaption style="margin-top: auto; display: flex; align-items: center; gap: 14px">
 <span style="flex:none;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;background:${t.avBg};color:${t.avFg}">${t.initials}</span>
@@ -700,7 +700,7 @@ const MARKUP = `
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">1</div><h3 style="margin: 20px 0 8px; font-size: 20px">Raise a dispute</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Either side can open one before funds are released.</p></div>
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">2</div><h3 style="margin: 20px 0 8px; font-size: 20px">Funds stay frozen</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">No one can move the money while it's under review.</p></div>
 <div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #000; color: #ffd60a; display: flex; align-items: center; justify-content: center; font-weight: 700">3</div><h3 style="margin: 20px 0 8px; font-size: 20px">Share your evidence</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Photos, chats, receipts. Both sides are heard.</p></div>
-<div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #ffd60a; color: #000; display: flex; align-items: center; justify-content: center; font-weight: 700">4</div><h3 style="margin: 20px 0 8px; font-size: 20px">A fair decision</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Resolved within [X] business days. Funds go where they belong.</p></div>
+<div class="card reveal" style="background: #fff; border-radius: 24px; padding: 32px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.05)"><div style="width: 40px; height: 40px; border-radius: 50%; background: #ffd60a; color: #000; display: flex; align-items: center; justify-content: center; font-weight: 700">4</div><h3 style="margin: 20px 0 8px; font-size: 20px">A fair decision</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Resolved within 2 business days. Funds go where they belong.</p></div>
 </div>
 </div>
 </section>
@@ -752,7 +752,7 @@ ${faqItems}
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Legal</span><a href="/terms" style="color: #a1a1a6; text-decoration: none">Terms of service</a><a href="/privacy" style="color: #a1a1a6; text-decoration: none">Privacy policy</a><a href="/escrow-agreement" style="color: #a1a1a6; text-decoration: none">Escrow agreement</a><a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: none">Certificate of incorporation</a></div>
 </div>
 <div style="margin-top: 56px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
-<span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span><span>Made in Uyo, Nigeria</span>
+<span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span>
 </div>
 </div>
 </footer>

@@ -39,8 +39,7 @@ export function PwysAuthShell({
             </div>
           </div>
           <p className="pwys-auth-aside-foot">
-            Funds are handled only through a regulated payment partner. Until those
-            arrangements are verified, funding is disabled and the app says so clearly.
+            
           </p>
         </aside>
 
@@ -65,13 +64,11 @@ function Logo({ className }: { className?: string }) {
       aria-label="Pay When You See — home"
       style={{ textDecoration: "none" }}
     >
-      <span className="pwys-logo-mark" aria-hidden>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-          <rect x="4" y="10.5" width="16" height="10" rx="2.5" fill="currentColor" />
-          <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
-      </span>
-      Pay When You See
+      {/* Real brand lockup: dark-ink logo on light theme, yellow logo on dark theme. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-black.png" alt="Pay When You See" className="pwys-logo-img is-light" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" aria-hidden className="pwys-logo-img is-dark" />
     </Link>
   );
 }

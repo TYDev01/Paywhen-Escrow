@@ -20,7 +20,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../mail/mail.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { generateReference } from "../common/reference";
-import type { CreateAgreementDto, InviteDto } from "./dto";
+import type { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
 // Platform fee schedule. In production this is config/policy-driven.
@@ -75,6 +75,13 @@ export class AgreementsService {
     const payoutType = dto.payoutType ?? "SINGLE";
     const milestones = this.resolveMilestones(payoutType, dto, amount.amount);
 
+    // Buyer's product requirements / desired features. Trimmed, de-blanked and
+    // capped; order is the submission order.
+    const requirements = (dto.requirements ?? [])
+      .map((r) => ({ title: r.title.trim(), detail: r.detail?.trim() || null }))
+      .filter((r) => r.title.length > 0)
+      .slice(0, 30);
+
     const fees = computeFees(amount, {
       percentageBps: PLATFORM_FEE_BPS,
       fixedMinorUnits: PLATFORM_FEE_FIXED_MINOR,
@@ -92,6 +99,7 @@ export class AgreementsService {
       sellerPayout: serializeMoney(fees.sellerPayout),
       payoutType,
       milestones: milestones.map((m) => ({ title: m.title, amount: m.amountMinor.toString() })),
+      requirements: requirements.map((r) => ({ title: r.title, detail: r.detail })),
       inspectionPeriodHours: dto.inspectionPeriodHours,
       releaseConditions: dto.releaseConditions ?? null,
       refundConditions: dto.refundConditions ?? null,
@@ -123,6 +131,14 @@ export class AgreementsService {
                 contentType: img.contentType,
                 sizeBytes: img.sizeBytes,
                 uploadedById: actor.id,
+              })) }
+            : undefined,
+          requirements: requirements.length
+            ? { create: requirements.map((r, i) => ({
+                order: i,
+                title: r.title,
+                detail: r.detail,
+                createdById: actor.id,
               })) }
             : undefined,
         },
@@ -177,6 +193,44 @@ export class AgreementsService {
   }
 
   /** Validate milestone inputs and return normalized rows (minor units). */
+  /**
+   * The seller marks one of the buyer's requirements MET or DECLINED (or back to
+   * PENDING). Only the seller on the agreement may do this, and not once the deal
+   * has closed.
+   */
+  async setRequirementStatus(
+    agreementId: string,
+    requirementId: string,
+    dto: UpdateRequirementDto,
+    actor: AuthUser,
+  ) {
+    const requirement = await this.prisma.productRequirement.findUnique({
+      where: { id: requirementId },
+      include: { agreement: { include: { transaction: true } } },
+    });
+    if (!requirement || requirement.agreementId !== agreementId) {
+      throw new NotFoundException("Requirement not found");
+    }
+    if (requirement.agreement.sellerId !== actor.id) {
+      throw new ForbiddenException("Only the seller can update a requirement's status");
+    }
+    const state = requirement.agreement.transaction?.state;
+    if (state && ["COMPLETED", "CANCELLED", "REFUNDED"].includes(state)) {
+      throw new ConflictException("This deal is closed; requirements can no longer be updated");
+    }
+    const updated = await this.prisma.productRequirement.update({
+      where: { id: requirementId },
+      data: { status: dto.status },
+    });
+    return {
+      id: updated.id,
+      order: updated.order,
+      title: updated.title,
+      detail: updated.detail,
+      status: updated.status,
+    };
+  }
+
   private resolveMilestones(payoutType: string, dto: CreateAgreementDto, totalMinor: bigint) {
     if (payoutType !== "MILESTONES") return [] as { title: string; amountMinor: bigint }[];
     const inputs = dto.milestones ?? [];

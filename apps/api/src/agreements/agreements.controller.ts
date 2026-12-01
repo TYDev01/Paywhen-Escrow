@@ -1,7 +1,7 @@
-import { Body, Controller, Param, Post } from "@nestjs/common";
+import { Body, Controller, Param, Patch, Post } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import { AgreementsService } from "./agreements.service";
-import { CreateAgreementDto, InviteDto } from "./dto";
+import { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import { RequirePermissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
 
@@ -37,5 +37,17 @@ export class AgreementsController {
   @ApiOperation({ summary: "Invite a buyer to an open escrow by email" })
   invite(@Param("reference") reference: string, @Body() dto: InviteDto, @CurrentUser() user: AuthUser) {
     return this.agreements.invite(reference, dto, user);
+  }
+
+  // Party authorization (seller-only) is enforced in the service.
+  @Patch(":id/requirements/:requirementId")
+  @ApiOperation({ summary: "Seller marks a product requirement MET / DECLINED / PENDING" })
+  setRequirementStatus(
+    @Param("id") id: string,
+    @Param("requirementId") requirementId: string,
+    @Body() dto: UpdateRequirementDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.agreements.setRequirementStatus(id, requirementId, dto, user);
   }
 }

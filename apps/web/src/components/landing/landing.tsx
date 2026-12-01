@@ -288,6 +288,9 @@ const MARKUP = `
 <a class="btn" href="/register" style="background: #ffd60a; color: #000; text-decoration: none; font-weight: 600; font-size: 17px; padding: 0 30px; min-height: 54px; border-radius: 999px; display: inline-flex; align-items: center">Start a transaction</a>
 <a href="#how" style="font-size: 17px; text-decoration: none">See how it works ›</a>
 </div>
+<div class="in d3" style="position: relative; margin-top: 22px; text-align: center">
+<a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #a1a1a6; text-decoration: none"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>Registered in Nigeria · RC 10030202</a>
+</div>
 
 <div class="in d4" style="position: relative; margin: 80px auto 0; max-width: 1100px; height: 680px; display: flex; justify-content: center">
 <div class="drift" aria-hidden="true" style="position: absolute; top: -60px; bottom: -40px; left: -300px; right: -300px; background-image: radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1.6px); background-size: 28px 28px; -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 62%); mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 62%)"></div>

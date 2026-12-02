@@ -29,8 +29,9 @@ const schema = z
       (value) => value === "" ? undefined : value,
       z.string().regex(/^[A-Za-z0-9+/]{43}=$/, "Use a base64-encoded 32-byte key").optional(),
     ),
-    MAIL_TRANSPORT: z.enum(["log", "smtp"]).default("log"),
+    MAIL_TRANSPORT: z.enum(["log", "smtp", "brevo"]).default("log"),
     SMTP_URL: z.string().optional(),
+    BREVO_API_KEY: z.string().optional(),
     MAIL_FROM: z.string().default("Escrow <no-reply@example.com>"),
 
     STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
@@ -48,6 +49,12 @@ const schema = z
           message: "STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required when PAYMENTS_PROVIDER=stripe",
         });
       }
+    }
+    if (env.MAIL_TRANSPORT === "brevo" && !env.BREVO_API_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "BREVO_API_KEY is required when MAIL_TRANSPORT=brevo",
+      });
     }
     if (env.NODE_ENV === "production") {
       for (const weak of ["change-me-access", "change-me-refresh"]) {

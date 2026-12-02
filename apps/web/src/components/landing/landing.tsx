@@ -622,7 +622,7 @@ const MARKUP = `
 <div class="card reveal" style="background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 16px">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18M12 3l9 5H3z"></path></svg>
 <h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Funds held separately</h3>
-<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">Payments sit in a dedicated escrow account, apart from our own money. [Name the bank or trust partner.]</p>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">Payments sit in a dedicated escrow account, apart from our own money.</p>
 </div>
 <div class="card reveal" style="background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 16px">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
@@ -659,7 +659,7 @@ const MARKUP = `
 </div>
 </div>
 <div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8l-3 6h6zM19 8l-3 6h6zM5 8h14"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Fair disputes</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">A neutral team reviews evidence from both sides.</p></div>
-<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"></circle><circle cx="15" cy="12" r="6"></circle></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Naira and crypto</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Bank transfer, card or stablecoin. [Confirm supported methods.]</p></div>
+<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"></circle><circle cx="15" cy="12" r="6"></circle></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Naira and crypto</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Bank transfer, card or stablecoin.</p></div>
 <div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Deal chat</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Every agreement in writing, saved with the deal.</p></div>
 <div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Business API</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Add escrow checkout to your own store or marketplace.</p></div>
 </div>
@@ -675,7 +675,7 @@ const MARKUP = `
 <div style="margin-top: 32px; display: flex; flex-direction: column; gap: 12px; font-size: 16px; color: #d2d2d7">
 <div style="display: flex; gap: 12px; align-items: center"><span style="color: #ffd60a">✓</span>Free to sign up and create deals</div>
 <div style="display: flex; gap: 12px; align-items: center"><span style="color: #ffd60a">✓</span>Full refund of the deal amount if a dispute is upheld</div>
-<div style="display: flex; gap: 12px; align-items: center"><span style="color: #ffd60a">✓</span>Lower rates for businesses. [Add volume pricing.]</div>
+<div style="display: flex; gap: 12px; align-items: center"><span style="color: #ffd60a">✓</span>Lower rates for businesses</div>
 </div>
 </div>
 <div class="reveal" style="flex: 1 1 420px; background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 32px; padding: 40px; box-shadow: 0 40px 100px rgba(255,214,10,0.07)">
@@ -755,11 +755,11 @@ ${faqItems}
 </div>
 </div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Product</span><a href="#how" style="color: #a1a1a6; text-decoration: none">How it works</a><a href="#fees" style="color: #a1a1a6; text-decoration: none">Fees</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Business API</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Mobile app</a></div>
-<div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Support</span><a href="/contact" style="color: #a1a1a6; text-decoration: none">Help centre</a><a href="#disputes" style="color: #a1a1a6; text-decoration: none">Disputes</a><a href="/contact" style="color: #a1a1a6; text-decoration: none">Contact us</a><span>[support email · phone]</span></div>
+<div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Support</span><a href="/contact" style="color: #a1a1a6; text-decoration: none">Help centre</a><a href="#disputes" style="color: #a1a1a6; text-decoration: none">Disputes</a><a href="/contact" style="color: #a1a1a6; text-decoration: none">Contact us</a><span>mail@paywhenyousee.com</span></div>
 <div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Legal</span><a href="/terms" style="color: #a1a1a6; text-decoration: none">Terms of service</a><a href="/privacy" style="color: #a1a1a6; text-decoration: none">Privacy policy</a><a href="/escrow-agreement" style="color: #a1a1a6; text-decoration: none">Escrow agreement</a><a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: none">Certificate of incorporation</a></div>
 </div>
 <div style="margin-top: 56px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
-<span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span><span>Made in Uyo, Nigeria</span>
+<span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span>
 </div>
 </div>
 </footer>

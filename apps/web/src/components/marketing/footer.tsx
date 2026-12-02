@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
-import { BrandMark } from "@/components/ui/brand";
 
 const columns = [
   {
@@ -37,9 +36,10 @@ export function Footer() {
     <footer className="bg-[#17132d] text-white [&_a]:focus-visible:outline-accent">
       <Container className="grid grid-cols-2 gap-x-6 gap-y-9 py-12 md:grid-cols-[1.55fr_1fr_1fr_1fr] md:py-16">
         <div className="col-span-2 md:col-span-1">
-          <Link href="/" className="inline-flex items-center gap-2 text-accent" aria-label="Pay When You See homepage">
-            <BrandMark className="size-9" />
-            <span className="font-display text-2xl font-bold tracking-[-0.06em]">Pay When You See</span>
+          <Link href="/" className="inline-flex items-center" aria-label="Pay When You See homepage">
+            {/* The footer is always dark, so always use the yellow lockup. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="Pay When You See" className="h-10 w-auto" />
           </Link>
           <p className="mt-4 text-[0.8125rem] leading-relaxed text-white/75">
             This platform does not hold or safeguard customer funds until the required

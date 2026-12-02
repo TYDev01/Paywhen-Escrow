@@ -21,9 +21,12 @@ export function BrandMark({ className }: { className?: string }) {
 
 export function Brand() {
   return (
-    <Link href="/" className="inline-flex w-fit items-center gap-2 font-display text-[1.7rem] font-bold leading-none tracking-[-0.07em]">
-      <BrandMark className="size-8 text-primary" />
-      Pay When You See
+    <Link href="/" aria-label="Pay When You See — home" className="inline-flex w-fit items-center">
+      {/* Real brand lockup: dark-ink logo on light theme, yellow logo on dark theme. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-black.png" alt="Pay When You See" className="h-9 w-auto dark:hidden" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo.png" alt="" aria-hidden className="hidden h-9 w-auto dark:block" />
     </Link>
   );
 }

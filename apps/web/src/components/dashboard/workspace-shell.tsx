@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
 import { authedFetch, getAccessToken, logout } from "@/lib/auth-store";
-import { Brand, BrandMark } from "@/components/ui/brand";
+import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { WorkspaceAvatar } from "./workspace-avatar";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icon";
@@ -212,8 +212,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         }}>
         <div className="workspace-sidebar-brand">
           {collapsed ? (
-            <Link href="/" aria-label="Pay When You See home" className="text-primary">
-              <BrandMark className="size-8" />
+            <Link href="/" aria-label="Pay When You See home" className="inline-flex">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-mark-black.png" alt="Pay When You See" className="size-8 dark:hidden" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo-mark.png" alt="" aria-hidden className="hidden size-8 dark:block" />
             </Link>
           ) : (
             <Brand />

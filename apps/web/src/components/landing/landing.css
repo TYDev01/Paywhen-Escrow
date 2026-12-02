@@ -17,6 +17,24 @@
 /* SVG labels in the decorative mockups carry font-family="Inter" attributes;
    a CSS rule overrides those so they use the self-hosted font variable too. */
 .lp svg text { font-family: var(--font-sans); }
+
+/* Footer social links. */
+.lp .social-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #a1a1a6;
+  transition: background 0.2s, color 0.2s, transform 0.2s;
+}
+.lp .social-ic:hover {
+  background: #ffd60a;
+  color: #000;
+  transform: translateY(-2px);
+}
 .lp a { color: #ffd60a; }
 .lp a:hover { color: #f5c400; }
 

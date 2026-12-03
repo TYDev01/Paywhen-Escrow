@@ -7,6 +7,7 @@ import { validateEnv } from "./config/env";
 import { PrismaModule } from "./prisma/prisma.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
+import { AccountStandingGuard } from "./common/guards/account-standing.guard";
 import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
 import { AgreementsModule } from "./agreements/agreements.module";
@@ -24,6 +25,7 @@ import { MailModule } from "./mail/mail.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { LedgerModule } from "./ledger/ledger.module";
 import { HealthModule } from "./health/health.module";
+import { SettlementModule } from "./settlement/settlement.module";
 
 @Module({
   imports: [
@@ -51,12 +53,15 @@ import { HealthModule } from "./health/health.module";
     PaymentsModule,
     LedgerModule,
     HealthModule,
+    SettlementModule,
   ],
   providers: [
-    // Order matters: authenticate first, then rate-limit, then authorize.
+    // Order matters: authenticate first, then rate-limit, then authorize, then
+    // check the account is in good standing for money-moving actions.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_GUARD, useClass: AccountStandingGuard },
   ],
 })
 export class AppModule {}

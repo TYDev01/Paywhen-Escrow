@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException, ForbiddenException, ConflictException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
+import { lockTransaction, moveState } from "../common/tx-state";
 import type { OpenDisputeDto, DisputeMessageDto } from "./dto";
+
+// Money is held in these states, so a dispute can freeze it.
+const DISPUTABLE_STATES = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
+const PRE_PAYMENT_STATES = ["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT"];
 
 // A dispute is visible to both parties of the underlying transaction.
 const partyWhere = (userId: string) => ({
@@ -9,7 +15,10 @@ const partyWhere = (userId: string) => ({
 
 @Injectable()
 export class DisputesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async listForUser(userId: string) {
     const disputes = await this.prisma.dispute.findMany({
@@ -44,6 +53,10 @@ export class DisputesService {
         body: m.body,
         authorName: m.author.displayName,
         mine: m.authorId === userId,
+        // Messages from neither party come from the platform's dispute team.
+        fromStaff:
+          m.authorId !== dispute.transaction.agreement.buyerId &&
+          m.authorId !== dispute.transaction.agreement.sellerId,
         createdAt: m.createdAt,
       })),
       decision: dispute.decision
@@ -53,29 +66,50 @@ export class DisputesService {
   }
 
   async open(userId: string, dto: OpenDisputeDto) {
-    const tx = await this.prisma.transaction.findUnique({
-      where: { id: dto.transactionId },
-      include: { agreement: true, disputes: { where: { status: { in: ["OPEN", "IN_REVIEW", "APPEALED"] } } } },
-    });
-    if (!tx) throw new NotFoundException("Transaction not found");
-    const isParty = tx.agreement.buyerId === userId || tx.agreement.sellerId === userId;
-    if (!isParty) throw new ForbiddenException("Not a party to this transaction");
-    if (tx.disputes.length > 0) {
-      throw new ConflictException("This transaction already has an open dispute");
-    }
+    const disputeId = await this.prisma.$transaction(async (db) => {
+      // Lock the escrow so the dispute and any release/cancel can't interleave.
+      const tx = await lockTransaction(db, dto.transactionId);
+      const isParty = tx.agreement.buyerId === userId || tx.agreement.sellerId === userId;
+      if (!isParty) throw new ForbiddenException("Not a party to this transaction");
+      const open = await db.dispute.count({
+        where: { transactionId: tx.id, status: { in: ["OPEN", "IN_REVIEW", "APPEALED"] } },
+      });
+      if (open > 0 || tx.state === "DISPUTED") {
+        throw new ConflictException("This transaction already has an open dispute");
+      }
+      if (!DISPUTABLE_STATES.includes(tx.state)) {
+        throw new ConflictException(
+          PRE_PAYMENT_STATES.includes(tx.state)
+            ? "There’s nothing to dispute until the escrow is paid. You can cancel it instead."
+            : `This transaction can’t be disputed (status: ${tx.state.toLowerCase().replace(/_/g, " ")}).`,
+        );
+      }
 
-    const dispute = await this.prisma.dispute.create({
-      data: {
-        transactionId: tx.id,
-        openedById: userId,
-        reason: dto.reason,
-        messages: { create: { authorId: userId, body: dto.reason } },
-      },
+      // Freeze the escrow: no release, auto-release or cancel while disputed.
+      await moveState(db, tx, [{ to: "DISPUTED", actorId: userId, reason: "Dispute opened" }]);
+      const dispute = await db.dispute.create({
+        data: {
+          transactionId: tx.id,
+          openedById: userId,
+          reason: dto.reason,
+          messages: { create: { authorId: userId, body: dto.reason } },
+        },
+      });
+      await db.auditLog.create({
+        data: { actorId: userId, entityType: "Dispute", entityId: dispute.id, action: "dispute.opened" },
+      });
+      const other = tx.agreement.buyerId === userId ? tx.agreement.sellerId : tx.agreement.buyerId;
+      if (other) {
+        await this.notifications.notify(other, {
+          type: "dispute.opened",
+          title: "A dispute was opened",
+          body: `A dispute was opened on "${tx.agreement.title}". Payment is on hold until it’s resolved.`,
+          data: { disputeId: dispute.id, transactionId: tx.id },
+        }, db);
+      }
+      return dispute.id;
     });
-    await this.prisma.auditLog.create({
-      data: { actorId: userId, entityType: "Dispute", entityId: dispute.id, action: "dispute.opened" },
-    });
-    return this.getForUser(dispute.id, userId);
+    return this.getForUser(disputeId, userId);
   }
 
   async addMessage(id: string, userId: string, dto: DisputeMessageDto) {

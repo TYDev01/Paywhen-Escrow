@@ -4,6 +4,8 @@ import { AgreementsService } from "./agreements.service";
 import { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import { RequirePermissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
+import { RequireGoodStanding } from "../common/decorators/account-standing.decorator";
+import { Throttle } from "@nestjs/throttler";
 
 @ApiTags("agreements")
 @ApiBearerAuth()
@@ -13,6 +15,7 @@ export class AgreementsController {
 
   @Post()
   @RequirePermissions("agreement:create")
+  @RequireGoodStanding()
   @ApiOperation({ summary: "Create an escrow agreement and its first version" })
   create(@Body() dto: CreateAgreementDto, @CurrentUser() user: AuthUser) {
     return this.agreements.create(dto, user);
@@ -20,6 +23,7 @@ export class AgreementsController {
 
   @Post(":id/accept")
   @RequirePermissions("agreement:accept")
+  @RequireGoodStanding()
   @ApiOperation({ summary: "Accept the current agreement terms" })
   accept(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.agreements.accept(id, user);
@@ -27,6 +31,7 @@ export class AgreementsController {
 
   @Post("claim/:reference")
   @RequirePermissions("agreement:accept")
+  @RequireGoodStanding()
   @ApiOperation({ summary: "Attach the caller as buyer to an open escrow by its payment ID" })
   claim(@Param("reference") reference: string, @CurrentUser() user: AuthUser) {
     return this.agreements.claim(reference, user);
@@ -34,6 +39,8 @@ export class AgreementsController {
 
   @Post(":reference/invite")
   @RequirePermissions("agreement:create")
+  @RequireGoodStanding()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: "Invite a buyer to an open escrow by email" })
   invite(@Param("reference") reference: string, @Body() dto: InviteDto, @CurrentUser() user: AuthUser) {
     return this.agreements.invite(reference, dto, user);

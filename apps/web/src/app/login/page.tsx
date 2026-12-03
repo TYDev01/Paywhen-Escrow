@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { login } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
 
@@ -25,7 +26,7 @@ export default function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     setPasswordChanged(params.get("passwordChanged") === "1");
     const n = params.get("next");
-    if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
+    setNext(safeNext(n));
   }, []);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const {
@@ -50,7 +51,7 @@ export default function LoginPage() {
     <PwysAuthShell title="Welcome back" description="Log in to manage your transactions.">
       {passwordChanged && (
         <p role="status" className="pwys-alert pwys-alert--success">
-          Password changed. Sign in with your new password.
+          Password updated. Sign in with your new password.
         </p>
       )}
       {serverError && (
@@ -70,6 +71,10 @@ export default function LoginPage() {
           {isSubmitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+
+      <p className="pwys-auth-switch">
+        <Link href="/forgot-password" className="pwys-link">Forgot your password?</Link>
+      </p>
 
       <p className="pwys-auth-switch">
         New here?{" "}

@@ -11,6 +11,7 @@ export class UpdateProfileDto {
   @IsString()
   @MinLength(2)
   @MaxLength(80)
+  @Matches(/^[^\u0000-\u001f\u007f<>]*$/, { message: "Name can’t contain line breaks or angle brackets" })
   displayName?: string;
 
   @Transform(({ value }) => trim(value))

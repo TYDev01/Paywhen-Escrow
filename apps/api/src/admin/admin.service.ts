@@ -468,28 +468,24 @@ export class AdminService {
       where,
       orderBy: { createdAt: "desc" },
       take: 100,
-      include: { transaction: { select: { reference: true } } },
+      include: {
+        transaction: {
+          select: { reference: true, agreement: { select: { title: true, seller: { select: { displayName: true } } } } },
+        },
+      },
     });
     return rows.map((p) => ({
       id: p.id,
       reference: p.transaction.reference,
+      title: p.transaction.agreement.title,
+      payee: p.transaction.agreement.seller.displayName,
+      origin: p.idempotencyKey.startsWith("dispute:") ? "DISPUTE" : "RELEASE",
       amountMinor: p.amountMinor,
       currency: p.currency,
       status: p.status,
       provider: p.provider,
       createdAt: p.createdAt,
     }));
-  }
-
-  async approvePayout(actorId: string, id: string) {
-    const payout = await this.prisma.payout.findUnique({ where: { id }, select: { id: true, status: true } });
-    if (!payout) throw new NotFoundException("Payout not found");
-    if (payout.status !== "PENDING") throw new BadRequestException("Only pending payouts can be approved.");
-    await this.prisma.$transaction(async (tx) => {
-      await tx.payout.update({ where: { id }, data: { status: "APPROVED", approvedById: actorId } });
-      await this.audit(tx, actorId, "admin.payout.approve", "Payout", id);
-    });
-    return { id, status: "APPROVED" };
   }
 
   async listRefunds(params: { status?: string }) {
@@ -500,11 +496,18 @@ export class AdminService {
       where,
       orderBy: { createdAt: "desc" },
       take: 100,
-      include: { transaction: { select: { reference: true } } },
+      include: {
+        transaction: {
+          select: { reference: true, agreement: { select: { title: true, buyer: { select: { displayName: true } } } } },
+        },
+      },
     });
     return rows.map((r) => ({
       id: r.id,
       reference: r.transaction.reference,
+      title: r.transaction.agreement.title,
+      payee: r.transaction.agreement.buyer?.displayName ?? null,
+      origin: r.idempotencyKey.startsWith("dispute:") ? "DISPUTE" : "CANCELLATION",
       amountMinor: r.amountMinor,
       currency: r.currency,
       status: r.status,
@@ -514,15 +517,217 @@ export class AdminService {
     }));
   }
 
-  async approveRefund(actorId: string, id: string) {
-    const refund = await this.prisma.refund.findUnique({ where: { id }, select: { id: true, status: true } });
-    if (!refund) throw new NotFoundException("Refund not found");
-    if (refund.status !== "PENDING") throw new BadRequestException("Only pending refunds can be approved.");
-    await this.prisma.$transaction(async (tx) => {
-      await tx.refund.update({ where: { id }, data: { status: "APPROVED", approvedById: actorId } });
-      await this.audit(tx, actorId, "admin.refund.approve", "Refund", id);
+  // ---------------------------------------------------------------- disputes
+
+  async listDisputes(params: { status?: string }) {
+    const where: Prisma.DisputeWhereInput = {};
+    if (params.status && params.status !== "ALL") where.status = params.status as Prisma.DisputeWhereInput["status"];
+    else where.status = { in: [...OPEN_DISPUTE_STATES] };
+    const rows = await this.prisma.dispute.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        _count: { select: { messages: true } },
+        transaction: {
+          select: {
+            id: true, reference: true, state: true,
+            agreement: {
+              select: {
+                title: true, amountMinor: true, currency: true, buyerId: true,
+                buyer: { select: { displayName: true, email: true } },
+                seller: { select: { displayName: true, email: true } },
+              },
+            },
+          },
+        },
+      },
     });
-    return { id, status: "APPROVED" };
+    return rows.map((d) => ({
+      id: d.id,
+      status: d.status,
+      reason: d.reason,
+      transactionId: d.transaction.id,
+      reference: d.transaction.reference,
+      transactionState: d.transaction.state,
+      title: d.transaction.agreement.title,
+      amountMinor: d.transaction.agreement.amountMinor,
+      currency: d.transaction.agreement.currency,
+      buyer: d.transaction.agreement.buyer?.displayName ?? d.transaction.agreement.buyer?.email ?? null,
+      seller: d.transaction.agreement.seller.displayName,
+      openedBy: d.openedById === d.transaction.agreement.buyerId ? "BUYER" : "SELLER",
+      messageCount: d._count.messages,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+    }));
+  }
+
+  async getDispute(id: string) {
+    const d = await this.prisma.dispute.findUnique({
+      where: { id },
+      include: {
+        decision: true,
+        messages: { orderBy: { createdAt: "asc" }, include: { author: { select: { id: true, displayName: true } } } },
+        transaction: {
+          include: {
+            agreement: {
+              include: {
+                buyer: { select: { id: true, displayName: true, email: true } },
+                seller: { select: { id: true, displayName: true, email: true } },
+              },
+            },
+            deliveries: { orderBy: { createdAt: "desc" } },
+          },
+        },
+      },
+    });
+    if (!d) throw new NotFoundException("Dispute not found");
+    const ag = d.transaction.agreement;
+    const roleOf = (userId: string) => (userId === ag.buyerId ? "BUYER" : userId === ag.sellerId ? "SELLER" : "STAFF");
+    return {
+      id: d.id,
+      status: d.status,
+      reason: d.reason,
+      createdAt: d.createdAt,
+      transaction: {
+        id: d.transaction.id,
+        reference: d.transaction.reference,
+        state: d.transaction.state,
+        title: ag.title,
+        description: ag.description,
+        amountMinor: ag.amountMinor,
+        currency: ag.currency,
+        buyer: ag.buyer,
+        seller: ag.seller,
+        deliveries: d.transaction.deliveries.map((x) => ({
+          carrier: x.carrierName ?? x.carrier, trackingRef: x.trackingRef, status: x.status, createdAt: x.createdAt,
+        })),
+      },
+      messages: d.messages.map((m) => ({
+        id: m.id, body: m.body, authorName: m.author.displayName, role: roleOf(m.authorId), createdAt: m.createdAt,
+      })),
+      decision: d.decision
+        ? { outcome: d.decision.outcome, rationale: d.decision.rationale, decidedById: d.decision.decidedById, createdAt: d.decision.createdAt }
+        : null,
+    };
+  }
+
+  async addDisputeMessage(actorId: string, id: string, body: string) {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id },
+      include: { transaction: { select: { id: true, agreement: { select: { buyerId: true, sellerId: true, title: true } } } } },
+    });
+    if (!dispute) throw new NotFoundException("Dispute not found");
+    if (["RESOLVED", "CLOSED"].includes(dispute.status)) {
+      throw new BadRequestException("This dispute is closed to new messages.");
+    }
+    const ag = dispute.transaction.agreement;
+    if (actorId === ag.buyerId || actorId === ag.sellerId) {
+      throw new ForbiddenException("You’re a party to this transaction; reply from your dashboard instead.");
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.disputeMessage.create({ data: { disputeId: id, authorId: actorId, body } });
+      await tx.dispute.update({
+        where: { id },
+        data: { status: dispute.status === "OPEN" ? "IN_REVIEW" : dispute.status, updatedAt: new Date() },
+      });
+      await this.audit(tx, actorId, "admin.dispute.message", "Dispute", id);
+      for (const party of [ag.buyerId, ag.sellerId]) {
+        if (party) {
+          await this.notifications.notify(party, {
+            type: "dispute.message",
+            title: "New message on your dispute",
+            body: `The dispute team replied on "${ag.title}".`,
+            data: { disputeId: id, transactionId: dispute.transaction.id },
+          }, tx);
+        }
+      }
+    });
+    return this.getDispute(id);
+  }
+
+  // ----------------------------------------------------------------- support
+
+  async listTickets(params: { status?: string }) {
+    const where: Prisma.SupportTicketWhereInput = {};
+    if (params.status && params.status !== "ALL") where.status = params.status as Prisma.SupportTicketWhereInput["status"];
+    else where.status = { in: [...OPEN_TICKET_STATES] };
+    const rows = await this.prisma.supportTicket.findMany({
+      where,
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+      include: {
+        user: { select: { displayName: true, email: true } },
+        _count: { select: { messages: true } },
+      },
+    });
+    return rows.map((t) => ({
+      id: t.id,
+      reference: t.reference,
+      subject: t.subject,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      relatedReference: t.relatedReference,
+      user: t.user.displayName ?? t.user.email,
+      messageCount: t._count.messages,
+      createdAt: t.createdAt,
+      updatedAt: t.updatedAt,
+    }));
+  }
+
+  async getTicket(id: string) {
+    const t = await this.prisma.supportTicket.findUnique({
+      where: { id },
+      include: {
+        user: { select: { id: true, displayName: true, email: true } },
+        attachments: true,
+        messages: { orderBy: { createdAt: "asc" }, include: { author: { select: { displayName: true } } } },
+      },
+    });
+    if (!t) throw new NotFoundException("Ticket not found");
+    return {
+      id: t.id,
+      reference: t.reference,
+      subject: t.subject,
+      category: t.category,
+      priority: t.priority,
+      status: t.status,
+      relatedReference: t.relatedReference,
+      user: t.user,
+      createdAt: t.createdAt,
+      attachments: t.attachments.map((a) => ({ id: a.id, fileName: a.fileName, contentType: a.contentType, sizeBytes: a.sizeBytes })),
+      messages: t.messages.map((m) => ({
+        id: m.id, body: m.body, authorName: m.author.displayName, fromSupport: m.fromSupport, createdAt: m.createdAt,
+      })),
+    };
+  }
+
+  async replyTicket(actorId: string, id: string, body: string) {
+    const ticket = await this.prisma.supportTicket.findUnique({ where: { id }, select: { id: true, userId: true, status: true, subject: true } });
+    if (!ticket) throw new NotFoundException("Ticket not found");
+    if (ticket.status === "CLOSED") throw new BadRequestException("This ticket is closed.");
+    await this.prisma.$transaction(async (tx) => {
+      await tx.supportTicketMessage.create({ data: { ticketId: id, authorId: actorId, body, fromSupport: true } });
+      // PENDING = waiting on the customer.
+      await tx.supportTicket.update({ where: { id }, data: { status: "PENDING", updatedAt: new Date() } });
+      await this.audit(tx, actorId, "admin.ticket.reply", "SupportTicket", id);
+      await this.notifications.notify(ticket.userId, {
+        type: "support.reply",
+        title: "Support replied to your ticket",
+        body: `New reply on "${ticket.subject}".`,
+        data: { ticketId: id },
+      }, tx);
+    });
+    return this.getTicket(id);
+  }
+
+  async setTicketStatus(actorId: string, id: string, status: "OPEN" | "PENDING" | "RESOLVED" | "CLOSED") {
+    const ticket = await this.prisma.supportTicket.findUnique({ where: { id }, select: { id: true } });
+    if (!ticket) throw new NotFoundException("Ticket not found");
+    await this.prisma.supportTicket.update({ where: { id }, data: { status } });
+    await this.audit(this.prisma, actorId, "admin.ticket.status", "SupportTicket", id, { status });
+    return this.getTicket(id);
   }
 
   // ------------------------------------------------------------------- audit

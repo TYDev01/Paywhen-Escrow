@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { register as registerUser } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
+import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
 
@@ -69,7 +70,7 @@ export default function RegisterPage() {
   const [next, setNext] = React.useState<string | null>(null);
   React.useEffect(() => {
     const n = new URLSearchParams(window.location.search).get("next");
-    if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
+    setNext(safeNext(n));
   }, []);
   const [visiblePasswords, setVisiblePasswords] = React.useState<Partial<Record<keyof FormValues, boolean>>>({});
   const {

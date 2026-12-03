@@ -14,6 +14,12 @@ export interface PostEntryInput {
     amountMinor: bigint;
     currency: string;
   }>;
+  /**
+   * Account codes that must not end up below zero after this entry (e.g. a
+   * user's wallet). Checked inside the same DB transaction; the entry is rolled
+   * back if any would go negative.
+   */
+  nonNegative?: string[];
 }
 
 @Injectable()
@@ -27,6 +33,10 @@ export class LedgerService {
    */
   async postEntry(input: PostEntryInput, tx?: Prisma.TransactionClient): Promise<string> {
     const db = tx ?? this.prisma;
+    if (input.nonNegative?.length && !tx) {
+      // Outside a transaction the entry would already be committed before the check.
+      throw new Error("postEntry: nonNegative checks require a transaction client");
+    }
 
     // In-memory balance check before touching the DB.
     const corePostings: Posting[] = input.postings.map((p) => ({
@@ -78,8 +88,16 @@ export class LedgerService {
           },
         },
       });
+      for (const code of input.nonNegative ?? []) {
+        if ((await this.balanceFor(code, db)) < 0n) {
+          throw new InsufficientFundsError(code);
+        }
+      }
       return entry.id;
     } catch (err) {
+      if (err instanceof InsufficientFundsError) {
+        throw new ConflictException("Insufficient balance for this operation.");
+      }
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
         // Concurrent post with the same idempotency key — treat as success.
         const e = await db.journalEntry.findUnique({
@@ -91,23 +109,40 @@ export class LedgerService {
     }
   }
 
-  /** Derive an account balance (signed minor units) from its postings. */
-  async balanceFor(accountCode: string): Promise<bigint> {
-    const account = await this.prisma.ledgerAccount.findUnique({
+  /**
+   * Derive an account balance (signed minor units) from its postings, summed in
+   * the database. Pass the transaction client to read inside a DB transaction
+   * (e.g. while holding a lock), so the result reflects that transaction's view.
+   */
+  async balanceFor(accountCode: string, tx?: Prisma.TransactionClient): Promise<bigint> {
+    const db = tx ?? this.prisma;
+    const account = await db.ledgerAccount.findUnique({
       where: { code: accountCode },
-      include: { postings: true },
+      select: { id: true, type: true },
     });
     if (!account) return 0n;
-    return account.postings.reduce(
-      (sum, p) =>
+    const sums = await db.ledgerPosting.groupBy({
+      by: ["direction"],
+      where: { accountId: account.id },
+      _sum: { amountMinor: true },
+    });
+    return sums.reduce(
+      (sum, row) =>
         sum +
         signedEffect(account.type as AccountType, {
           accountId: account.id,
-          direction: p.direction as "DEBIT" | "CREDIT",
-          amount: p.amountMinor,
-          currency: p.currency as Posting["currency"],
+          direction: row.direction as "DEBIT" | "CREDIT",
+          amount: row._sum.amountMinor ?? 0n,
+          currency: "NGN" as Posting["currency"],
         }),
       0n,
     );
+  }
+}
+
+class InsufficientFundsError extends Error {
+  constructor(accountCode: string) {
+    super(`Account ${accountCode} would go negative`);
+    this.name = "InsufficientFundsError";
   }
 }

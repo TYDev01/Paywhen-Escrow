@@ -14,6 +14,8 @@ interface PaySummary {
   title: string;
   description: string;
   amountMinor: string;
+  buyerFeeMinor?: string;
+  buyerTotalMinor?: string;
   currency: string;
   sellerName: string;
   state: string;
@@ -91,7 +93,7 @@ export default function PayPage() {
               <div className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-success/15 text-success">✓</div>
               <h1 className="font-display text-xl font-bold">Payment successful</h1>
               <p className="mt-2 text-sm text-fg-muted">
-                You funded <span className="font-semibold">{summary.title}</span> with {fmt(summary.amountMinor, summary.currency)}. It’s held safely in escrow.
+                You funded <span className="font-semibold">{summary.title}</span> with {fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)}. It’s held safely in escrow.
               </p>
               <Button asChild className="mt-5 w-full"><Link href="/dashboard/transactions">View in dashboard</Link></Button>
             </div>
@@ -104,12 +106,18 @@ export default function PayPage() {
               <div className="mt-4 rounded-xl bg-surface-muted p-4 text-center">
                 <p className="text-xs text-fg-muted">Amount</p>
                 <p className="font-display text-3xl font-bold tabular-nums">{fmt(summary.amountMinor, summary.currency)}</p>
+                {summary.buyerFeeMinor && summary.buyerFeeMinor !== "0" && summary.buyerTotalMinor && (
+                  <p className="mt-1 text-xs text-fg-muted">
+                    + {fmt(summary.buyerFeeMinor, summary.currency)} escrow fee · you pay{" "}
+                    <span className="font-semibold text-fg">{fmt(summary.buyerTotalMinor, summary.currency)}</span>
+                  </p>
+                )}
                 <p className="mt-1 font-mono text-xs text-fg-muted">{summary.reference}</p>
               </div>
 
               {summary.alreadyFunded ? (
                 <p className="mt-5 rounded-md border border-border bg-surface-muted px-3 py-3 text-center text-sm text-fg-muted">
-                  This escrow has already been paid (status: {summary.state.toLowerCase().replace(/_/g, " ")}).
+                  This escrow can no longer be paid (status: {summary.state.toLowerCase().replace(/_/g, " ")}).
                 </p>
               ) : error ? (
                 <div className="mt-5 space-y-3">
@@ -122,7 +130,7 @@ export default function PayPage() {
                 </div>
               ) : authed ? (
                 <Button className="mt-5 w-full" onClick={pay} disabled={paying}>
-                  {paying ? "Processing payment…" : `Pay ${fmt(summary.amountMinor, summary.currency)}`}
+                  {paying ? "Processing payment…" : `Pay ${fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)}`}
                 </Button>
               ) : (
                 <div className="mt-5 space-y-2">

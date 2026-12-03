@@ -22,7 +22,9 @@ const NAV: NavItem[] = [
   { href: "/admin/users", label: "Users", icon: "account" },
   { href: "/admin/transactions", label: "Transactions", icon: "history" },
   { href: "/admin/kyc", label: "KYC review", icon: "verify" },
+  { href: "/admin/disputes", label: "Disputes", icon: "dispute" },
   { href: "/admin/approvals", label: "Approvals", icon: "wallet" },
+  { href: "/admin/support", label: "Support", icon: "support" },
 ];
 
 function titleFor(pathname: string): string {

@@ -33,6 +33,8 @@ export async function apiFetch<T>(path: string, opts: RequestOptions = {}): Prom
     ...rest,
     headers: requestHeaders,
     cache: "no-store",
+    // Sends the HttpOnly refresh cookie (scoped by the API to /auth routes).
+    credentials: "include",
   });
 
   const text = await res.text();

@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException, ForbiddenException, ConflictException } from "@nestjs/common";
 import type { MilestoneStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { lockTransaction } from "../common/tx-state";
+
+// Milestones track progress while the money is held. The payment itself is
+// released in full through the escrow release flow (buyer release or the end of
+// the inspection period), never per milestone.
+const ACTIVE_STATES = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
 
 @Injectable()
 export class MilestonesService {
@@ -8,34 +14,49 @@ export class MilestonesService {
 
   /**
    * Advance a milestone one step: PENDING -> DELIVERED (seller marks it done),
-   * DELIVERED -> RELEASED (buyer confirms). Structural only — no money moves.
+   * DELIVERED -> RELEASED (buyer approves it). Only while the escrow is funded
+   * and not frozen by a dispute.
    */
   async advance(id: string, userId: string) {
-    const milestone = await this.prisma.milestone.findUnique({
+    const found = await this.prisma.milestone.findUnique({
       where: { id },
-      include: { agreement: true },
+      select: { agreement: { select: { transaction: { select: { id: true } } } } },
     });
-    if (!milestone) throw new NotFoundException("Milestone not found");
+    if (!found) throw new NotFoundException("Milestone not found");
+    const transactionId = found.agreement.transaction?.id;
+    if (!transactionId) throw new ConflictException("This escrow has no transaction yet.");
 
-    const isSeller = milestone.agreement.sellerId === userId;
-    const isBuyer = milestone.agreement.buyerId === userId;
-    if (!isSeller && !isBuyer) throw new ForbiddenException("Not a party to this escrow");
+    return this.prisma.$transaction(async (db) => {
+      const tx = await lockTransaction(db, transactionId);
+      const milestone = await db.milestone.findUniqueOrThrow({ where: { id } });
 
-    let next: MilestoneStatus;
-    if (milestone.status === "PENDING") {
-      if (!isSeller) throw new ForbiddenException("Only the seller can mark a milestone delivered");
-      next = "DELIVERED";
-    } else if (milestone.status === "DELIVERED") {
-      if (!isBuyer) throw new ForbiddenException("Only the buyer can release a milestone");
-      next = "RELEASED";
-    } else {
-      throw new ConflictException(`Milestone is ${milestone.status.toLowerCase()} and can’t be advanced`);
-    }
+      const isSeller = tx.agreement.sellerId === userId;
+      const isBuyer = tx.agreement.buyerId === userId;
+      if (!isSeller && !isBuyer) throw new ForbiddenException("Not a party to this escrow");
+      if (!ACTIVE_STATES.includes(tx.state)) {
+        throw new ConflictException(
+          tx.state === "DISPUTED"
+            ? "Milestones are on hold while the dispute is open."
+            : "Milestones can be updated only while the escrow is paid and in progress.",
+        );
+      }
 
-    const updated = await this.prisma.milestone.update({ where: { id }, data: { status: next } });
-    await this.prisma.auditLog.create({
-      data: { actorId: userId, entityType: "Milestone", entityId: id, action: `milestone.${next.toLowerCase()}` },
+      let next: MilestoneStatus;
+      if (milestone.status === "PENDING") {
+        if (!isSeller) throw new ForbiddenException("Only the seller can mark a milestone delivered");
+        next = "DELIVERED";
+      } else if (milestone.status === "DELIVERED") {
+        if (!isBuyer) throw new ForbiddenException("Only the buyer can approve a milestone");
+        next = "RELEASED";
+      } else {
+        throw new ConflictException(`Milestone is ${milestone.status.toLowerCase()} and can’t be advanced`);
+      }
+
+      const updated = await db.milestone.update({ where: { id }, data: { status: next } });
+      await db.auditLog.create({
+        data: { actorId: userId, entityType: "Milestone", entityId: id, action: `milestone.${next.toLowerCase()}` },
+      });
+      return { id: updated.id, status: updated.status };
     });
-    return { id: updated.id, status: updated.status };
   }
 }

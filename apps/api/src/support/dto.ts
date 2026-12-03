@@ -1,4 +1,4 @@
-import { IsString, IsIn, IsOptional, IsArray, ValidateNested, ArrayMaxSize, IsInt, Min, MaxLength, MinLength } from "class-validator";
+import { IsString, IsIn, IsOptional, IsArray, ValidateNested, ArrayMaxSize, IsInt, Min, Max, MaxLength, MinLength } from "class-validator";
 import { Type } from "class-transformer";
 
 export const SUPPORT_CATEGORIES = ["PAYMENTS", "DISPUTES", "ACCOUNT", "VERIFICATION", "OTHER"] as const;
@@ -8,10 +8,10 @@ export class TicketAttachmentDto {
   @IsString() @MaxLength(260)
   fileName!: string;
 
-  @IsString() @MaxLength(100)
+  @IsIn(["image/jpeg", "image/png", "image/webp", "application/pdf"])
   contentType!: string;
 
-  @IsInt() @Min(0)
+  @IsInt() @Min(1) @Max(10 * 1024 * 1024)
   sizeBytes!: number;
 }
 

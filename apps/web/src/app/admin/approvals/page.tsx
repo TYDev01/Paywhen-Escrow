@@ -5,14 +5,17 @@ import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, fmtMoney, useAdmin } from "@/components/admin/admin-core";
 
-interface PayoutRow { id: string; reference: string; amountMinor: string; currency: string; status: string; provider: string; createdAt: string; reason?: string | null; }
+interface PayoutRow {
+  id: string; reference: string; title: string; payee: string | null; origin: string;
+  amountMinor: string; currency: string; status: string; provider: string; createdAt: string; reason?: string | null;
+}
 
 export default function AdminApprovalsPage() {
   return (
     <>
       <div className="admin-page-intro">
         <h1>Approvals</h1>
-        <p>Release held funds and authorize refunds. Pending items require an administrator’s sign-off.</p>
+        <p>Approving moves the held money in the ledger: payouts go to the seller’s wallet (minus the platform fee), refunds go back to the buyer’s wallet. You can’t approve items on your own transactions, or the outcome of a dispute you decided.</p>
       </div>
       <ApprovalSection kind="payouts" title="Payouts" verb="payout" />
       <ApprovalSection kind="refunds" title="Refunds" verb="refund" />
@@ -25,7 +28,10 @@ function ApprovalSection({ kind, title, verb }: { kind: "payouts" | "refunds"; t
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function approve(id: string) {
+  async function approve(row: PayoutRow) {
+    const action = kind === "payouts" ? `pay ${row.payee ?? "the seller"}` : `refund ${row.payee ?? "the buyer"}`;
+    if (!window.confirm(`Approve and ${action} ${fmtMoney(row.amountMinor, row.currency)} for ${row.reference}? This moves the money and can’t be undone.`)) return;
+    const id = row.id;
     setBusyId(id);
     setError(null);
     try {
@@ -55,19 +61,23 @@ function ApprovalSection({ kind, title, verb }: { kind: "payouts" | "refunds"; t
         <div className="admin-table-scroll">
           <table className="admin-table">
             <thead>
-              <tr><th>Transaction</th><th>Amount</th><th>Provider</th><th>Status</th><th>Requested</th><th></th></tr>
+              <tr><th>Transaction</th><th>{kind === "payouts" ? "Seller" : "Buyer"}</th><th>Amount</th><th>Source</th><th>Status</th><th>Requested</th><th></th></tr>
             </thead>
             <tbody>
               {data.map((p) => (
                 <tr key={p.id}>
-                  <td className="admin-mono admin-cell-strong">{p.reference}</td>
+                  <td>
+                    <div className="admin-cell-strong">{p.title}</div>
+                    <div className="admin-cell-muted admin-mono">{p.reference}</div>
+                  </td>
+                  <td className="admin-cell-muted">{p.payee ?? "—"}</td>
                   <td className="admin-nowrap admin-mono admin-cell-strong">{fmtMoney(p.amountMinor, p.currency)}</td>
-                  <td className="admin-cell-muted">{p.provider}</td>
+                  <td className="admin-cell-muted">{p.origin.toLowerCase()}{p.reason ? ` · ${p.reason}` : ""}</td>
                   <td><Pill label={p.status} /></td>
                   <td className="admin-nowrap admin-cell-muted">{fmtDate(p.createdAt)}</td>
                   <td className="admin-nowrap">
                     <button type="button" className="admin-btn admin-btn-primary admin-btn-sm" disabled={busyId === p.id}
-                      onClick={() => approve(p.id)}>
+                      onClick={() => approve(p)}>
                       {busyId === p.id ? "Approving…" : "Approve"}
                     </button>
                   </td>

@@ -23,3 +23,17 @@ describe("rbac", () => {
     expect(hasPermission(["DISPUTE_AGENT"], "refund:approve")).toBe(false);
   });
 });
+
+describe("staff permissions", () => {
+  it("lets admins and dispute agents resolve disputes, not support", () => {
+    expect(hasPermission(["ADMIN"], "dispute:resolve")).toBe(true);
+    expect(hasPermission(["DISPUTE_AGENT"], "dispute:resolve")).toBe(true);
+    expect(hasPermission(["SUPPORT"], "dispute:resolve")).toBe(false);
+  });
+
+  it("lets admins and support handle tickets, not buyers or sellers", () => {
+    expect(hasPermission(["ADMIN"], "support:manage")).toBe(true);
+    expect(hasPermission(["SUPPORT"], "support:manage")).toBe(true);
+    expect(hasPermission(["BUYER", "SELLER"], "support:manage")).toBe(false);
+  });
+});

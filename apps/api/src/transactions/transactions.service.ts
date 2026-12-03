@@ -8,6 +8,7 @@ import {
 import { assertTransition, type TransactionState } from "@escrow/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { PaymentsService } from "../payments/payments.service";
+import { feesForAgreement } from "../common/escrow-fees";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
 @Injectable()
@@ -65,7 +66,15 @@ export class TransactionsService {
     // Tell the client which side it is on so the UI can show seller-only controls
     // (e.g. ticking requirements off) without a second request.
     const viewerRole = tx.agreement.sellerId === userId ? "SELLER" : "BUYER";
-    return { ...tx, viewerRole };
+    const f = feesForAgreement(tx.agreement);
+    const fees = {
+      platformFeeMinor: f.platformFee.amount.toString(),
+      buyerFeeMinor: f.buyerFee.amount.toString(),
+      sellerFeeMinor: f.sellerFee.amount.toString(),
+      buyerTotalMinor: f.buyerTotal.amount.toString(),
+      sellerPayoutMinor: f.sellerPayout.amount.toString(),
+    };
+    return { ...tx, viewerRole, fees };
   }
 
   /**

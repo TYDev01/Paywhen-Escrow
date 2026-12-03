@@ -6,18 +6,19 @@ import { LedgerService } from "../ledger/ledger.service";
 import { PaymentsService } from "../payments/payments.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { generateReference } from "../common/reference";
+import { walletCode } from "../common/accounts";
+import { lockUser } from "../common/tx-state";
 import type { FundWalletDto } from "./dto";
 
 const CURRENCY = "NGN";
 const MIN_MINOR = 100n; // ₦1.00
 const MAX_MINOR = 5_000_000_00n; // ₦5,000,000.00 per top-up
+// Test money is still capped so the sandbox can't be used to mint unlimited balances.
+const SANDBOX_DAILY_MAX_MINOR = 10_000_000_00n; // ₦10,000,000.00 per user per 24h
 
 // The user's spendable balance lives in a per-user LIABILITY account (the
 // platform owes the user their deposited funds). Funds enter from a clearing
 // ASSET account. Balances are always DERIVED from these ledger postings.
-function walletCode(userId: string): string {
-  return `user:wallet:${userId}`;
-}
 const CLEARING_CODE = `sandbox:clearing:${CURRENCY}`;
 
 @Injectable()
@@ -80,6 +81,16 @@ export class WalletService {
 
     // Sandbox (test) deposit: settle immediately and post to the ledger.
     await this.prisma.$transaction(async (tx) => {
+      // Serialize this user's deposits so the daily cap can't be raced.
+      await lockUser(tx, userId);
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const today = await tx.walletDeposit.aggregate({
+        where: { userId, provider: "sandbox", status: "SUCCEEDED", createdAt: { gte: since } },
+        _sum: { amountMinor: true },
+      });
+      if ((today._sum.amountMinor ?? 0n) + amountMinor > SANDBOX_DAILY_MAX_MINOR) {
+        throw new BadRequestException("Test-mode funding is limited to ₦10,000,000 per 24 hours.");
+      }
       const deposit = await tx.walletDeposit.create({
         data: {
           reference: generateReference("DEP"),

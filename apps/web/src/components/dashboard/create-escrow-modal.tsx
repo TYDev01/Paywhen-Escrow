@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "./workspace-icon";
 
-const CURRENCIES = ["NGN", "USD", "EUR", "GBP", "JPY"] as const;
+// Payments run through the NGN wallet, so escrows are NGN only.
+const CURRENCIES = ["NGN"] as const;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGES = 5;
 
@@ -28,6 +30,8 @@ function toMinor(decimal: string, currency: string): bigint | null {
   const zeroDecimal = currency === "JPY";
   const [whole, frac = ""] = decimal.trim().split(".");
   const places = zeroDecimal ? 0 : 2;
+  if (frac.length > places) return null; // don't silently drop extra decimals
+  if (whole.length > 12) return null; // matches the API's limit
   const padded = (frac + "0".repeat(places)).slice(0, places);
   try {
     return BigInt(whole) * BigInt(10 ** places) + (places ? BigInt(padded || "0") : 0n);
@@ -38,7 +42,7 @@ function toMinor(decimal: string, currency: string): bigint | null {
 
 export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void; onCreated: (paymentId: string) => void }) {
   const [payout, setPayout] = useState<Payout>("SINGLE");
-  const [currency, setCurrency] = useState<(typeof CURRENCIES)[number]>("NGN");
+  const currency: (typeof CURRENCIES)[number] = "NGN";
   const [amount, setAmount] = useState("");
   const [title, setTitle] = useState("");
   const [feePayer, setFeePayer] = useState("");
@@ -76,7 +80,7 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
     const incoming = Array.from(selected);
     const valid: File[] = [];
     for (const f of incoming) {
-      if (!f.type.startsWith("image/")) { setError("Only images can be uploaded (PNG, JPEG, GIF)."); continue; }
+      if (!IMAGE_TYPES.includes(f.type)) { setError("Only PNG, JPEG, GIF or WebP images can be added."); continue; }
       if (f.size > MAX_IMAGE_BYTES) { setError(`"${f.name}" is larger than 5 MB.`); continue; }
       valid.push(f);
     }
@@ -102,7 +106,7 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
     }
 
     // Convert minor units back to a decimal string for the API.
-    const places = currency === "JPY" ? 0 : 2;
+    const places = 2; // NGN has kobo: two decimal places
     const toDecimal = (minor: bigint) =>
       places ? `${minor / 100n}.${(minor % 100n).toString().padStart(2, "0")}` : minor.toString();
 
@@ -166,9 +170,9 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
             <legend className="text-sm font-semibold">How should this be paid out?</legend>
             <div className="mt-2 grid grid-cols-2 gap-3">
               <PayoutCard active={payout === "SINGLE"} onClick={() => setPayout("SINGLE")} icon="plus"
-                title="One payment" desc="Released in full when the buyer confirms delivery." />
+                title="One payment" desc="Released in full when the buyer is happy with delivery." />
               <PayoutCard active={payout === "MILESTONES"} onClick={() => setPayout("MILESTONES")} icon="history"
-                title="Milestones" desc="Released in stages as each deliverable is confirmed." />
+                title="Milestones" desc="Track progress in stages; payment is released in full at the end." />
             </div>
           </fieldset>
 
@@ -184,10 +188,9 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
                 {money((totalMinor ?? 0n).toString(), currency)}
               </div>
             )}
-            <select aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}
-              className="h-11 rounded border border-border bg-surface px-3 text-sm">
-              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <div aria-label="Currency" className="flex h-11 items-center rounded border border-border bg-surface-muted px-3 text-sm font-semibold">
+              {currency}
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -305,9 +308,9 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
               className="mt-2 flex w-full flex-col items-center gap-1 rounded-md border border-dashed border-border bg-surface-muted p-5 text-center hover:border-primary">
               <WorkspaceIcon name="arrow" className="size-6 -rotate-90 text-primary" />
               <span className="text-sm font-semibold text-primary">Drop images here or click to upload</span>
-              <span className="text-xs text-fg-muted">PNG, JPEG, GIF (max. 5 MB each, up to 5 files)</span>
+              <span className="text-xs text-fg-muted">PNG, JPEG, GIF, WebP (max. 5 MB each, up to 5 files)</span>
             </button>
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif" multiple className="sr-only"
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple className="sr-only"
               onChange={(e) => addFiles(e.target.files)} />
             {previews.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">

@@ -22,6 +22,7 @@ function accountResponse(record: Prisma.UserGetPayload<{ include: typeof account
     email: record.email,
     displayName: record.displayName,
     emailVerified: record.emailVerified,
+    status: record.status,
     roles: user.roles,
     permissions: user.permissions,
     profile: record.profile,

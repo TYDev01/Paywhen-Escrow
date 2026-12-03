@@ -21,6 +21,7 @@ interface Account {
   displayName: string;
   email: string;
   emailVerified: boolean;
+  status?: "ACTIVE" | "RESTRICTED" | "DEACTIVATED";
   verification: string;
   roles: string[];
   profile: AccountProfile | null;
@@ -308,6 +309,15 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        {account && !account.emailVerified && <VerifyEmailBanner email={account.email} />}
+        {account?.status === "RESTRICTED" && (
+          <div className="workspace-panel" role="status" style={{ margin: "1rem 1.5rem 0", padding: "0.85rem 1.1rem" }}>
+            <p className="text-sm">
+              <strong>Your account is restricted.</strong> You can view your escrows and messages, but you can’t
+              create, claim or pay for escrows or fund your wallet. Contact support for help.
+            </p>
+          </div>
+        )}
         {accountContext ? (
           <AccountContext.Provider value={accountContext}>{children}</AccountContext.Provider>
         ) : accountError ? (
@@ -343,3 +353,32 @@ const TAB_ITEMS: { href: string; label: string; icon: WorkspaceIconName; match: 
   { href: "/dashboard/new", label: "New deal", icon: "plus", match: (p) => p.startsWith("/dashboard/new") },
   { href: "/dashboard/wallet", label: "Wallet", icon: "wallet", match: (p) => p.startsWith("/dashboard/wallet") },
 ];
+
+/** Shown until the user confirms their email; money-moving actions need it. */
+function VerifyEmailBanner({ email }: { email: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  async function resend() {
+    setState("sending");
+    try {
+      await authedFetch("/auth/resend-verification", { method: "POST" });
+      setState("sent");
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <div className="workspace-panel" role="status" style={{ margin: "1rem 1.5rem 0", padding: "0.85rem 1.1rem" }}>
+      <p className="text-sm">
+        <strong>Confirm your email address.</strong> We sent a link to {email}. You need to confirm it before
+        you can create, claim or pay for escrows or fund your wallet.{" "}
+        {state === "sent" ? (
+          <span>A new link is on its way.</span>
+        ) : (
+          <button type="button" className="workspace-text-link" onClick={resend} disabled={state === "sending"}>
+            {state === "sending" ? "Sending…" : state === "error" ? "Couldn’t send. Try again" : "Resend the link"}
+          </button>
+        )}
+      </p>
+    </div>
+  );
+}

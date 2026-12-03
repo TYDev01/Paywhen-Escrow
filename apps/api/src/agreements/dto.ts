@@ -1,4 +1,6 @@
 import {
+  IsISO8601,
+  Max,
   IsString,
   IsInt,
   IsOptional,
@@ -12,13 +14,20 @@ import {
   IsEmail,
   Matches,
 } from "class-validator";
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
+
+// Single-line text: no control characters (keeps titles out of email headers/subjects).
+const SINGLE_LINE = /^[^\u0000-\u001f\u007f]*$/;
+// NGN amount: up to 12 whole digits (₦999,999,999,999) and 2 decimals.
+const AMOUNT = /^\d{1,12}(\.\d{1,2})?$/;
+const normalizeEmail = ({ value }: { value: unknown }) =>
+  typeof value === "string" ? value.trim().toLowerCase() : value;
 
 export class MilestoneInputDto {
-  @IsString() @MinLength(2) @MaxLength(120)
+  @IsString() @MinLength(2) @MaxLength(120) @Matches(SINGLE_LINE, { message: "milestone title must be a single line" })
   title!: string;
 
-  @Matches(/^\d+(\.\d+)?$/, { message: "milestone amount must be a decimal string" })
+  @Matches(AMOUNT, { message: "milestone amount must be a number with at most 2 decimals" })
   amount!: string;
 }
 
@@ -39,28 +48,28 @@ export class AgreementImageDto {
   @IsString() @MaxLength(260)
   fileName!: string;
 
-  @IsString() @MaxLength(100)
+  @IsIn(["image/png", "image/jpeg", "image/gif", "image/webp"])
   contentType!: string;
 
-  @IsInt() @Min(0)
+  @IsInt() @Min(1) @Max(5 * 1024 * 1024)
   sizeBytes!: number;
 }
 
 export class CreateAgreementDto {
-  @IsString() @MinLength(3) @MaxLength(120)
+  @IsString() @MinLength(3) @MaxLength(120) @Matches(SINGLE_LINE, { message: "title must be a single line" })
   title!: string;
 
   @IsOptional() @IsString() @MaxLength(5000)
   description?: string;
 
-  @IsString() @MaxLength(60)
+  @IsString() @MaxLength(60) @Matches(SINGLE_LINE, { message: "category must be a single line" })
   category!: string;
 
   /**
    * The counterparty's email. Optional: when omitted the escrow is "open" — the
    * creator is the seller and a buyer attaches later by paying the reference.
    */
-  @IsOptional() @IsEmail()
+  @IsOptional() @Transform(normalizeEmail) @IsEmail()
   counterpartyEmail?: string;
 
   /** Is the authenticated creator the BUYER or the SELLER? */
@@ -68,16 +77,17 @@ export class CreateAgreementDto {
   creatorRole!: "BUYER" | "SELLER";
 
   /** Amount as a decimal string, e.g. "150.00". Parsed with currency-safe math. */
-  @Matches(/^\d+(\.\d+)?$/, { message: "amount must be a decimal string" })
+  @Matches(AMOUNT, { message: "amount must be a number with at most 2 decimals" })
   amount!: string;
 
-  @IsIn(["USD", "EUR", "GBP", "NGN", "JPY"])
-  currency!: "USD" | "EUR" | "GBP" | "NGN" | "JPY";
+  // Only NGN escrows can be paid (wallet funding is NGN), so only NGN can be created.
+  @IsIn(["NGN"], { message: "Only NGN escrows are supported right now" })
+  currency!: "NGN";
 
   @IsIn(["BUYER", "SELLER", "SPLIT"])
   feePayer!: "BUYER" | "SELLER" | "SPLIT";
 
-  @IsInt() @Min(1)
+  @IsInt() @Min(1) @Max(720)
   inspectionPeriodHours!: number;
 
   /** SINGLE = one payment; MILESTONES = released in stages. */
@@ -108,11 +118,11 @@ export class CreateAgreementDto {
   @IsOptional() @IsString() @MaxLength(2000)
   refundConditions?: string;
 
-  @IsOptional() @IsString()
+  @IsOptional() @IsISO8601({ strict: true })
   deliveryDeadline?: string; // ISO date
 }
 
 export class InviteDto {
-  @IsEmail()
+  @Transform(normalizeEmail) @IsEmail()
   email!: string;
 }

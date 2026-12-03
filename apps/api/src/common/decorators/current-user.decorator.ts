@@ -6,6 +6,8 @@ export interface AuthUser {
   email: string;
   roles: Role[];
   permissions: Permission[];
+  status: "ACTIVE" | "RESTRICTED" | "DEACTIVATED";
+  emailVerified: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

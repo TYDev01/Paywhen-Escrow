@@ -42,7 +42,10 @@ async function main() {
   const { PrismaClient } = require("@prisma/client");
   const prisma = new PrismaClient({ datasources: { db: { url } } });
   try {
-    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, displayName: true } });
+    const user = await prisma.user.findFirst({
+      where: { email: { equals: email.trim(), mode: "insensitive" } },
+      select: { id: true, displayName: true },
+    });
     if (!user) {
       console.error(`No user with email "${email}". Register in the app first, then re-run.`);
       process.exit(1);

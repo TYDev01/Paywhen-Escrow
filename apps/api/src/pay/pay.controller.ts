@@ -3,6 +3,8 @@ import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { PayService } from "./pay.service";
 import { Public } from "../common/decorators/public.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
+import { RequireGoodStanding } from "../common/decorators/account-standing.decorator";
+import { RequirePermissions } from "../common/decorators/permissions.decorator";
 
 @ApiTags("pay")
 @Controller("pay")
@@ -17,6 +19,8 @@ export class PayController {
   }
 
   @Post(":reference")
+  @RequirePermissions("transaction:fund")
+  @RequireGoodStanding()
   @ApiOperation({ summary: "Claim (if open) and fund an escrow from the caller's wallet" })
   payEscrow(@Param("reference") reference: string, @CurrentUser() user: AuthUser) {
     return this.pay.pay(reference, user);

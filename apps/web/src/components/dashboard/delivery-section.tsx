@@ -23,6 +23,8 @@ interface DeliveryInfo {
   isBuyer: boolean;
   canSubmit: boolean;
   canConfirm: boolean;
+  canRelease?: boolean;
+  inspectionDueAt?: string | null;
   deliveries: DeliveryItem[];
 }
 interface Carrier { code: string; name: string; hasLink: boolean }
@@ -88,6 +90,18 @@ export function DeliverySection({ transactionId, onChanged }: { transactionId: s
       {/* Buyer: confirm receipt */}
       {info.canConfirm && (
         <ConfirmReceipt transactionId={transactionId} onDone={refresh} />
+      )}
+
+      {/* Inspection window: buyer releases early, or it releases automatically at the end */}
+      {info.state === "INSPECTION" && info.inspectionDueAt && (
+        <p className="mt-4 text-sm text-fg-muted">
+          {info.isBuyer ? "Check the item. If you don’t release payment or open a dispute, " : "If the buyer doesn’t open a dispute, "}
+          payment is released automatically on{" "}
+          <strong>{new Date(info.inspectionDueAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</strong>.
+        </p>
+      )}
+      {info.canRelease && (
+        <ReleasePayment transactionId={transactionId} onDone={refresh} />
       )}
 
       {!hasDelivery && !info.canSubmit && !info.canConfirm && (
@@ -196,6 +210,33 @@ function ConfirmReceipt({ transactionId, onDone }: { transactionId: string; onDo
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
       <Button onClick={confirm} disabled={busy} className="mt-3">
         <WorkspaceIcon name="check" className="size-4" /> {busy ? "Confirming…" : "Confirm receipt"}
+      </Button>
+    </div>
+  );
+}
+
+function ReleasePayment({ transactionId, onDone }: { transactionId: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function release() {
+    if (!window.confirm("Release the payment to the seller? Only do this once you’re happy with what you received. This can’t be undone.")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await authedFetch(`/transactions/${transactionId}/release`, { method: "POST" });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn’t release the payment.");
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-4 rounded-lg border border-border bg-surface p-5">
+      <h3 className="text-sm font-semibold">Happy with your item?</h3>
+      <p className="mt-1 text-sm text-fg-muted">Release the payment to the seller. If something’s wrong, open a dispute instead.</p>
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
+      <Button onClick={release} disabled={busy} className="mt-3">
+        <WorkspaceIcon name="check" className="size-4" /> {busy ? "Releasing…" : "Release payment"}
       </Button>
     </div>
   );

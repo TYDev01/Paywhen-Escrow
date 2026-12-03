@@ -366,3 +366,9 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar { transition: none; }
 }
+
+/* Message threads (disputes, support) */
+.admin-thread { display: flex; flex-direction: column; gap: .6rem; max-height: 22rem; overflow-y: auto; margin-top: .75rem; }
+.admin-thread-msg { padding: .6rem .75rem; border: 1px solid rgb(var(--border)); border-radius: .55rem; font-size: .85rem; white-space: pre-wrap; }
+.admin-thread-msg[data-staff="true"] { background: rgb(var(--surface-muted)); }
+.admin-thread-meta { font-size: .75rem; color: rgb(var(--fg-muted)); margin-bottom: .2rem; }

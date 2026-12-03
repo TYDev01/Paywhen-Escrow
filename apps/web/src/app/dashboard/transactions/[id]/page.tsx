@@ -57,6 +57,13 @@ interface TxDetail {
     requirements: Requirement[];
   };
   stateHistory: StateChange[];
+  fees?: {
+    platformFeeMinor: string;
+    buyerFeeMinor: string;
+    sellerFeeMinor: string;
+    buyerTotalMinor: string;
+    sellerPayoutMinor: string;
+  };
 }
 
 const requirementTone: Record<Requirement["status"], string> = {
@@ -69,7 +76,24 @@ const requirementLabel: Record<Requirement["status"], string> = {
   MET: "Met",
   DECLINED: "Can't do",
 };
-const CLOSED_STATES = ["COMPLETED", "CANCELLED", "REFUNDED"];
+const CLOSED_STATES = [
+  "RELEASE_PENDING", "RELEASE_PROCESSING", "COMPLETED",
+  "REFUND_PENDING", "REFUND_PROCESSING", "REFUNDED", "CANCELLED", "EXPIRED",
+];
+const PRE_FUNDING_STATES = ["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT"];
+
+// Plain-language status for states where the next step is someone else's.
+const STATE_NOTES: Record<string, string> = {
+  DISPUTED: "A dispute is open. Payment is on hold until the dispute team decides.",
+  RELEASE_PENDING: "Payment has been released and is awaiting final approval before it reaches the seller’s wallet.",
+  REFUND_PENDING: "A refund to the buyer is awaiting final approval.",
+  COMPLETED: "This escrow is complete. The seller has been paid.",
+  REFUNDED: "This escrow was refunded to the buyer.",
+  CANCELLED: "This escrow was cancelled before payment.",
+  EXPIRED: "This escrow expired because it wasn’t paid in time.",
+};
+
+const MILESTONE_ACTIVE = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
 
 const milestoneTone: Record<Milestone["status"], string> = {
   PENDING: "bg-warning/15 text-warning",
@@ -149,23 +173,35 @@ export default function TransactionDetailPage() {
     }
   };
 
+  // The buyer pays from their wallet (the same flow as the payment link).
   const fund = async () => {
     if (!tx) return;
     setBusy(true);
     setNotice(null);
     try {
-      await authedFetch(`/transactions/${tx.id}/fund`, { method: "POST" });
+      await authedFetch(`/pay/${encodeURIComponent(tx.reference)}`, { method: "POST" });
       await load();
     } catch (err) {
-      // Honest handling of the configuration-required state.
-      if (err instanceof ApiError && err.status === 503) {
-        setNotice(
-          "Funding is unavailable: no approved payment provider is configured yet. " +
-            "No money has been requested or moved.",
-        );
-      } else {
-        setNotice(err instanceof ApiError ? err.message : "Could not start funding.");
-      }
+      setNotice(err instanceof ApiError ? err.message : "Could not complete the payment.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (!tx) return;
+    const funded = !PRE_FUNDING_STATES.includes(tx.state);
+    const question = funded
+      ? "Cancel this escrow and refund the buyer in full? This can’t be undone."
+      : "Cancel this escrow? This can’t be undone.";
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await authedFetch(`/transactions/${tx.id}/cancel`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setNotice(err instanceof ApiError ? err.message : "Could not cancel the escrow.");
     } finally {
       setBusy(false);
     }
@@ -226,6 +262,20 @@ export default function TransactionDetailPage() {
         <Info label="Category" value={tx.agreement.category} />
         <Info label="Fee payer" value={tx.agreement.feePayer.toLowerCase()} />
       </div>
+
+      {tx.fees && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <Info label="Platform fee" value={displayAmount(tx.fees.platformFeeMinor, tx.agreement.currency)} mono />
+          <Info label="Buyer pays" value={displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency)} mono />
+          <Info label="Seller receives" value={displayAmount(tx.fees.sellerPayoutMinor, tx.agreement.currency)} mono />
+        </div>
+      )}
+
+      {STATE_NOTES[tx.state] && (
+        <p role="status" className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5 text-sm text-fg-muted">
+          {STATE_NOTES[tx.state]}
+        </p>
+      )}
 
       <ProgressTracker state={tx.state} />
 
@@ -334,9 +384,14 @@ export default function TransactionDetailPage() {
             {busy ? "Working…" : "Accept terms"}
           </Button>
         )}
-        {tx.state === "AWAITING_PAYMENT" && (
+        {tx.state === "AWAITING_PAYMENT" && !isSeller && (
           <Button onClick={fund} disabled={busy}>
-            {busy ? "Working…" : "Fund escrow"}
+            {busy ? "Working…" : `Pay ${tx.fees ? displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency) : amount} from wallet`}
+          </Button>
+        )}
+        {(PRE_FUNDING_STATES.includes(tx.state) || (isSeller && (tx.state === "FUNDED" || tx.state === "IN_PROGRESS"))) && (
+          <Button variant="outline" onClick={cancel} disabled={busy}>
+            {PRE_FUNDING_STATES.includes(tx.state) ? "Cancel escrow" : "Cancel and refund buyer"}
           </Button>
         )}
       </div>
@@ -344,7 +399,7 @@ export default function TransactionDetailPage() {
       {tx.agreement.payoutType === "MILESTONES" && tx.agreement.milestones.length > 0 && (
         <section className="mt-8">
           <h2 className="font-display text-xl font-bold">Milestones</h2>
-          <p className="mt-1 text-sm text-fg-muted">The seller marks each stage delivered; the buyer releases it. (No money moves until a payment provider is configured.)</p>
+          <p className="mt-1 text-sm text-fg-muted">The seller marks each stage delivered and the buyer approves it. Milestones track progress: the payment is released in full when the escrow is released.</p>
           <ol className="mt-4 space-y-3">
             {tx.agreement.milestones.map((m, i) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4">
@@ -353,12 +408,12 @@ export default function TransactionDetailPage() {
                   <p className="text-sm tabular-nums text-fg-muted">{displayAmount(m.amountMinor, tx.agreement.currency)}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{m.status.toLowerCase()}</span>
-                  {m.status === "PENDING" && (
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{m.status === "RELEASED" ? "approved" : m.status.toLowerCase()}</span>
+                  {m.status === "PENDING" && isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
                     <Button size="sm" variant="outline" onClick={() => advanceMilestone(m.id)} disabled={busy}>Mark delivered</Button>
                   )}
-                  {m.status === "DELIVERED" && (
-                    <Button size="sm" onClick={() => advanceMilestone(m.id)} disabled={busy}>Release</Button>
+                  {m.status === "DELIVERED" && !isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
+                    <Button size="sm" onClick={() => advanceMilestone(m.id)} disabled={busy}>Approve</Button>
                   )}
                 </div>
               </li>

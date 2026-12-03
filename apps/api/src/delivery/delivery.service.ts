@@ -5,8 +5,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { assertTransition, type TransactionState } from "@escrow/core";
 import { PrismaService } from "../prisma/prisma.service";
+import { lockTransaction, moveState } from "../common/tx-state";
 import { NotificationsService } from "../notifications/notifications.service";
 import { CARRIERS, carrierLabel, findCarrier, trackingUrl } from "./carriers";
 import type { SubmitDeliveryDto } from "./dto";
@@ -57,29 +57,34 @@ export class DeliveryService {
       where: { transactionId: tx.id },
       orderBy: { createdAt: "desc" },
     });
+    const inspectionDueAt = deliveries.find((d) => d.inspectionDueAt)?.inspectionDueAt ?? null;
     return {
       state: tx.state,
       isSeller,
       isBuyer,
       canSubmit: isSeller && (tx.state === "FUNDED" || tx.state === "IN_PROGRESS"),
       canConfirm: isBuyer && tx.state === "DELIVERED",
+      canRelease: isBuyer && (tx.state === "DELIVERED" || tx.state === "INSPECTION"),
+      inspectionDueAt: tx.state === "INSPECTION" ? inspectionDueAt : null,
       deliveries: deliveries.map((d) => this.view(d)),
     };
   }
 
   /** Seller submits shipment details; advances the escrow to DELIVERED. */
   async submit(transactionId: string, userId: string, dto: SubmitDeliveryDto) {
-    const { tx, isSeller } = await this.loadTx(transactionId, userId);
+    const { isSeller } = await this.loadTx(transactionId, userId);
     if (!isSeller) throw new ForbiddenException("Only the seller can submit delivery details.");
-    if (tx.state !== "FUNDED" && tx.state !== "IN_PROGRESS") {
-      throw new ConflictException(`Delivery can’t be submitted in the current state (${tx.state.toLowerCase()}).`);
-    }
     if (!findCarrier(dto.carrier)) throw new BadRequestException("Choose a valid delivery company.");
     if (dto.carrier === "OTHER" && !dto.carrierName?.trim()) {
       throw new BadRequestException("Enter the delivery company name.");
     }
 
     const created = await this.prisma.$transaction(async (db) => {
+      // Re-read under lock: the state may have changed (e.g. a dispute or cancel).
+      const tx = await lockTransaction(db, transactionId);
+      if (tx.state !== "FUNDED" && tx.state !== "IN_PROGRESS") {
+        throw new ConflictException(`Delivery can’t be submitted in the current state (${tx.state.toLowerCase().replace(/_/g, " ")}).`);
+      }
       const delivery = await db.delivery.create({
         data: {
           transactionId: tx.id,
@@ -93,25 +98,10 @@ export class DeliveryService {
       });
 
       // FUNDED -> IN_PROGRESS -> DELIVERED (both buyer/seller-allowed transitions).
-      const hops: [TransactionState, TransactionState][] = tx.state === "FUNDED"
-        ? [["FUNDED", "IN_PROGRESS"], ["IN_PROGRESS", "DELIVERED"]]
-        : [["IN_PROGRESS", "DELIVERED"]];
-      for (const [from, to] of hops) assertTransition(from, to, {});
-      await db.transaction.update({
-        where: { id: tx.id },
-        data: {
-          state: "DELIVERED",
-          version: { increment: 1 },
-          stateHistory: {
-            create: hops.map(([from, to]) => ({
-              fromState: from,
-              toState: to,
-              actorId: userId,
-              reason: to === "DELIVERED" ? "Seller submitted delivery details" : "Shipment in progress",
-            })),
-          },
-        },
-      });
+      await moveState(db, tx, [
+        ...(tx.state === "FUNDED" ? [{ to: "IN_PROGRESS" as const, actorId: userId, reason: "Shipment in progress" }] : []),
+        { to: "DELIVERED", actorId: userId, reason: "Seller submitted delivery details" },
+      ]);
 
       await db.auditLog.create({
         data: { actorId: userId, entityType: "Delivery", entityId: delivery.id, action: "delivery.submitted" },
@@ -134,22 +124,22 @@ export class DeliveryService {
 
   /** Buyer confirms they received the item; advances DELIVERED -> INSPECTION. */
   async confirmReceipt(transactionId: string, userId: string) {
-    const { tx, isBuyer } = await this.loadTx(transactionId, userId);
+    const { isBuyer } = await this.loadTx(transactionId, userId);
     if (!isBuyer) throw new ForbiddenException("Only the buyer can confirm receipt.");
-    if (tx.state !== "DELIVERED") {
-      throw new ConflictException(`Nothing to confirm in the current state (${tx.state.toLowerCase()}).`);
-    }
-    assertTransition("DELIVERED", "INSPECTION", {});
-    await this.prisma.$transaction(async (db) => {
-      await db.transaction.update({
-        where: { id: tx.id },
-        data: {
-          state: "INSPECTION",
-          version: { increment: 1 },
-          stateHistory: { create: { fromState: "DELIVERED", toState: "INSPECTION", actorId: userId, reason: "Buyer confirmed receipt" } },
-        },
+    const inspectionDueAt = await this.prisma.$transaction(async (db) => {
+      const tx = await lockTransaction(db, transactionId);
+      if (tx.state !== "DELIVERED") {
+        throw new ConflictException(`Nothing to confirm in the current state (${tx.state.toLowerCase().replace(/_/g, " ")}).`);
+      }
+      await moveState(db, tx, [{ to: "INSPECTION", actorId: userId, reason: "Buyer confirmed receipt" }]);
+      // The inspection window starts now; when it ends without a dispute the
+      // payment is released to the seller automatically.
+      const hours = tx.agreement.currentVersion?.inspectionPeriodH ?? 72;
+      const dueAt = new Date(Date.now() + hours * 60 * 60 * 1000);
+      await db.delivery.updateMany({
+        where: { transactionId: tx.id, status: "SUBMITTED" },
+        data: { status: "ACCEPTED", inspectionDueAt: dueAt },
       });
-      await db.delivery.updateMany({ where: { transactionId: tx.id, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
       await db.auditLog.create({
         data: { actorId: userId, entityType: "Transaction", entityId: tx.id, action: "delivery.received" },
       });
@@ -159,7 +149,8 @@ export class DeliveryService {
         body: `The buyer confirmed receiving "${tx.agreement.title}". It’s now in the inspection period.`,
         data: { transactionId: tx.id },
       }, db);
+      return dueAt;
     });
-    return { state: "INSPECTION" };
+    return { state: "INSPECTION", inspectionDueAt };
   }
 }

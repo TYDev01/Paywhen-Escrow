@@ -76,7 +76,10 @@ export default function DisputesPage() {
     }
   }
 
-  const openableTx = txData.status === "ready" ? txData.records : [];
+  // Only escrows holding money can be disputed (before payment, cancel instead).
+  const openableTx = txData.status === "ready"
+    ? txData.records.filter((t) => ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"].includes(t.state))
+    : [];
 
   return (
     <div className="workspace-content">

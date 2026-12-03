@@ -4,6 +4,8 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
@@ -20,12 +22,23 @@ import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../mail/mail.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { generateReference } from "../common/reference";
+import { lockTransaction, lockTransactionByReference, moveState } from "../common/tx-state";
+import { latestVerification, verificationStatus } from "../users/verification.service";
 import type { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
 // Platform fee schedule. In production this is config/policy-driven.
 const PLATFORM_FEE_BPS = 100; // 1%
 const PLATFORM_FEE_FIXED_MINOR = 0n;
+
+// Invitation emails go to arbitrary addresses, so they are capped.
+const INVITES_PER_USER_PER_DAY = 20;
+const INVITES_PER_ESCROW = 5;
+// Requirements can be ticked off only while the deal is still being delivered.
+const REQUIREMENT_LOCKED_STATES = [
+  "RELEASE_PENDING", "RELEASE_PROCESSING", "COMPLETED",
+  "REFUND_PENDING", "REFUND_PROCESSING", "REFUNDED", "CANCELLED", "EXPIRED",
+];
 
 @Injectable()
 export class AgreementsService {
@@ -37,8 +50,25 @@ export class AgreementsService {
   ) {}
 
   private payLink(reference: string): string {
-    const base = (this.config.get<string>("CORS_ORIGINS") ?? "http://localhost:3000").split(",")[0]?.trim() || "http://localhost:3000";
+    const base =
+      this.config.get<string>("WEB_APP_URL") ??
+      ((this.config.get<string>("CORS_ORIGINS") ?? "http://localhost:3000").split(",")[0]?.trim() || "http://localhost:3000");
     return `${base.replace(/\/$/, "")}/pay/${reference}`;
+  }
+
+  /** Large escrows need a seller whose identity has been verified. */
+  private async assertSellerKyc(sellerId: string, amountMinor: bigint) {
+    const threshold = BigInt(this.config.get<bigint | string>("KYC_REQUIRED_ABOVE_MINOR") ?? 1_000_000_00n);
+    if (amountMinor <= threshold) return;
+    const latest = await this.prisma.identityVerification.findFirst({
+      where: { userId: sellerId },
+      ...latestVerification,
+    });
+    if (verificationStatus(latest) !== "VERIFIED") {
+      throw new ForbiddenException(
+        `Escrows above ${formatMoney(money(threshold, "NGN"))} need the seller to complete identity verification first.`,
+      );
+    }
   }
 
   private hashTerms(terms: unknown): string {
@@ -49,6 +79,16 @@ export class AgreementsService {
     const amount = moneyFromDecimalString(dto.amount, dto.currency as CurrencyCode);
     if (amount.amount <= 0n) {
       throw new BadRequestException("Amount must be positive");
+    }
+    if (dto.deliveryDeadline) {
+      const deadline = new Date(dto.deliveryDeadline).getTime();
+      const now = Date.now();
+      if (Number.isNaN(deadline) || deadline <= now) {
+        throw new BadRequestException("The delivery deadline must be in the future.");
+      }
+      if (deadline > now + 366 * 24 * 60 * 60 * 1000) {
+        throw new BadRequestException("The delivery deadline can be at most a year away.");
+      }
     }
 
     // Two modes. Legacy: a counterparty email is supplied, binding both parties
@@ -65,12 +105,18 @@ export class AgreementsService {
       buyerId = null;
       sellerId = actor.id;
     } else {
-      const counterparty = await this.prisma.user.findUnique({ where: { email: dto.counterpartyEmail } });
+      const counterparty = await this.prisma.user.findFirst({
+        where: { email: { equals: dto.counterpartyEmail, mode: "insensitive" } },
+      });
       if (!counterparty) throw new NotFoundException("Counterparty account not found");
       if (counterparty.id === actor.id) throw new BadRequestException("Buyer and seller must be different accounts");
+      if (counterparty.status !== "ACTIVE") {
+        throw new BadRequestException("That account can’t take part in escrows right now.");
+      }
       buyerId = dto.creatorRole === "BUYER" ? actor.id : counterparty.id;
       sellerId = dto.creatorRole === "SELLER" ? actor.id : counterparty.id;
     }
+    await this.assertSellerKyc(sellerId, amount.amount);
 
     const payoutType = dto.payoutType ?? "SINGLE";
     const milestones = this.resolveMilestones(payoutType, dto, amount.amount);
@@ -215,7 +261,7 @@ export class AgreementsService {
       throw new ForbiddenException("Only the seller can update a requirement's status");
     }
     const state = requirement.agreement.transaction?.state;
-    if (state && ["COMPLETED", "CANCELLED", "REFUNDED"].includes(state)) {
+    if (state && REQUIREMENT_LOCKED_STATES.includes(state)) {
       throw new ConflictException("This deal is closed; requirements can no longer be updated");
     }
     const updated = await this.prisma.productRequirement.update({
@@ -249,98 +295,87 @@ export class AgreementsService {
 
   /** A buyer attaches to an open escrow by its transaction reference ("payment ID"). */
   async claim(reference: string, actor: AuthUser) {
-    const tx = await this.prisma.transaction.findUnique({
-      where: { reference: reference.trim() },
-      include: { agreement: { include: { currentVersion: true } } },
-    });
-    if (!tx || !tx.agreement.currentVersion) {
-      throw new NotFoundException("No escrow found for that payment ID");
-    }
-    const agreement = tx.agreement;
-    if (agreement.sellerId === actor.id) {
-      throw new BadRequestException("You can’t buy your own escrow");
-    }
-    if (agreement.buyerId && agreement.buyerId !== actor.id) {
-      throw new ConflictException("This escrow already has a buyer");
-    }
-
-    const versionId = tx.agreement.currentVersion.id;
-
-    await this.prisma.$transaction(async (db) => {
-      if (!agreement.buyerId) {
-        await db.escrowAgreement.update({ where: { id: agreement.id }, data: { buyerId: actor.id } });
+    return this.prisma.$transaction(async (db) => {
+      // Lock the escrow so two buyers can't claim it at the same time.
+      const tx = await lockTransactionByReference(db, reference.trim());
+      if (!tx || !tx.agreement.currentVersion) {
+        throw new NotFoundException("No escrow found for that payment ID");
       }
+      const agreement = tx.agreement;
+      if (agreement.sellerId === actor.id) {
+        throw new BadRequestException("You can’t buy your own escrow");
+      }
+      if (agreement.buyerId && agreement.buyerId !== actor.id) {
+        throw new ConflictException("This escrow already has a buyer");
+      }
+      if (agreement.buyerId === actor.id) {
+        // Already claimed by this buyer: nothing to do.
+        return { transactionId: tx.id, reference: tx.reference };
+      }
+      if (tx.state !== "DRAFT") {
+        throw new ConflictException(`This escrow can’t be claimed (status: ${tx.state.toLowerCase().replace(/_/g, " ")}).`);
+      }
+
+      const versionId = tx.agreement.currentVersion.id;
+      await db.escrowAgreement.update({ where: { id: agreement.id }, data: { buyerId: actor.id } });
       await db.agreementAcceptance.upsert({
         where: { versionId_userId: { versionId, userId: actor.id } },
         update: {},
         create: { versionId, userId: actor.id, role: "BUYER" },
       });
       // DRAFT -> PENDING_COUNTERPARTY_ACCEPTANCE -> AWAITING_PAYMENT (both now agree).
-      if (tx.state === "DRAFT") {
-        await db.transaction.update({
-          where: { id: tx.id },
-          data: {
-            state: "AWAITING_PAYMENT",
-            version: { increment: 1 },
-            stateHistory: {
-              create: [
-                { fromState: "DRAFT", toState: "PENDING_COUNTERPARTY_ACCEPTANCE", actorId: actor.id, reason: "Buyer attached to open escrow" },
-                { fromState: "PENDING_COUNTERPARTY_ACCEPTANCE", toState: "AWAITING_PAYMENT", actorId: actor.id, reason: "Both parties accepted the agreed terms" },
-              ],
-            },
-          },
-        });
-      }
+      await moveState(db, tx, [
+        { to: "PENDING_COUNTERPARTY_ACCEPTANCE", actorId: actor.id, reason: "Buyer attached to open escrow" },
+        { to: "AWAITING_PAYMENT", actorId: actor.id, reason: "Both parties accepted the agreed terms" },
+      ]);
       await db.auditLog.create({
         data: { actorId: actor.id, entityType: "EscrowAgreement", entityId: agreement.id, action: "escrow.claimed" },
       });
+      return { transactionId: tx.id, reference: tx.reference };
     });
-
-    return { transactionId: tx.id, reference: tx.reference };
   }
 
   /** Record the counterparty's acceptance; advance to AWAITING_PAYMENT when both agree. */
   async accept(agreementId: string, actor: AuthUser) {
-    const agreement = await this.prisma.escrowAgreement.findUnique({
+    const found = await this.prisma.escrowAgreement.findUnique({
       where: { id: agreementId },
-      include: { currentVersion: true, transaction: true },
+      select: { transaction: { select: { id: true } } },
     });
-    if (!agreement || !agreement.currentVersion) {
-      throw new NotFoundException("Agreement not found");
-    }
-    const isParty = actor.id === agreement.buyerId || actor.id === agreement.sellerId;
-    if (!isParty) throw new ForbiddenException("Not a party to this agreement");
+    if (!found?.transaction) throw new NotFoundException("Agreement not found");
 
-    const role = actor.id === agreement.buyerId ? "BUYER" : "SELLER";
-    const versionId = agreement.currentVersion.id;
+    return this.prisma.$transaction(async (db) => {
+      const tx = await lockTransaction(db, found.transaction!.id);
+      const agreement = tx.agreement;
+      if (!agreement.currentVersion) throw new NotFoundException("Agreement not found");
+      const isParty = actor.id === agreement.buyerId || actor.id === agreement.sellerId;
+      if (!isParty) throw new ForbiddenException("Not a party to this agreement");
+      if (tx.state !== "PENDING_COUNTERPARTY_ACCEPTANCE") {
+        if (tx.state === "DRAFT") throw new ConflictException("This escrow has no buyer yet.");
+        // Already past acceptance (e.g. a repeated click): report the settled outcome.
+        return { accepted: true, bothAccepted: true };
+      }
 
-    await this.prisma.agreementAcceptance.upsert({
-      where: { versionId_userId: { versionId, userId: actor.id } },
-      update: {},
-      create: { versionId, userId: actor.id, role },
-    });
-
-    const acceptances = await this.prisma.agreementAcceptance.count({ where: { versionId } });
-    if (acceptances >= 2 && agreement.transaction?.state === "PENDING_COUNTERPARTY_ACCEPTANCE") {
-      await this.prisma.$transaction(async (db) => {
-        await db.transaction.update({
-          where: { id: agreement.transaction!.id },
-          data: {
-            state: "AWAITING_PAYMENT",
-            version: { increment: 1 },
-            stateHistory: {
-              create: {
-                fromState: "PENDING_COUNTERPARTY_ACCEPTANCE",
-                toState: "AWAITING_PAYMENT",
-                actorId: actor.id,
-                reason: "Both parties accepted the agreed terms",
-              },
-            },
-          },
-        });
+      const role = actor.id === agreement.buyerId ? "BUYER" : "SELLER";
+      const versionId = agreement.currentVersion.id;
+      await db.agreementAcceptance.upsert({
+        where: { versionId_userId: { versionId, userId: actor.id } },
+        update: {},
+        create: { versionId, userId: actor.id, role },
       });
-    }
-    return { accepted: true, bothAccepted: acceptances >= 2 };
+
+      // Both named parties must have accepted this exact version.
+      const acceptedBy = await db.agreementAcceptance.findMany({
+        where: { versionId, userId: { in: [agreement.buyerId!, agreement.sellerId] } },
+        select: { userId: true },
+      });
+      const bothAccepted = new Set(acceptedBy.map((a) => a.userId)).size === 2;
+      if (bothAccepted) {
+        await moveState(db, tx, [
+          { to: "AWAITING_PAYMENT", actorId: actor.id, reason: "Both parties accepted the agreed terms" },
+        ]);
+      }
+      return { accepted: true, bothAccepted };
+    });
   }
 
   /**
@@ -362,10 +397,32 @@ export class AgreementsService {
     if (ag.buyerId) {
       throw new ConflictException("This escrow already has a buyer.");
     }
+    if (tx.state !== "DRAFT") {
+      throw new ConflictException("This escrow is no longer open for invitations.");
+    }
+    if (email === actor.email.toLowerCase()) {
+      throw new BadRequestException("You can’t invite yourself.");
+    }
+
+    // Invitation emails reach arbitrary addresses: cap them per sender and per escrow.
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [sentToday, sentForEscrow] = await Promise.all([
+      this.prisma.auditLog.count({ where: { actorId: actor.id, action: "escrow.invited", createdAt: { gte: since } } }),
+      this.prisma.auditLog.count({ where: { entityType: "EscrowAgreement", entityId: ag.id, action: "escrow.invited" } }),
+    ]);
+    if (sentToday >= INVITES_PER_USER_PER_DAY) {
+      throw new HttpException("You’ve reached today’s invitation limit. Share the payment link instead.", HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (sentForEscrow >= INVITES_PER_ESCROW) {
+      throw new HttpException("This escrow has reached its invitation limit. Share the payment link instead.", HttpStatus.TOO_MANY_REQUESTS);
+    }
 
     const link = this.payLink(tx.reference);
     const amountLabel = formatMoney(money(ag.amountMinor, ag.currency as CurrencyCode));
-    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    const existing = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: { id: true },
+    });
 
     const subject = `${ag.seller.displayName} invited you to an escrow payment`;
     const text =

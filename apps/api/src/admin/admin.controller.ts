@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import { AdminService } from "./admin.service";
-import { ReviewKycDto, UpdateUserRolesDto, UpdateUserStatusDto } from "./dto";
+import { AdminMessageDto, ResolveDisputeDto, ReviewKycDto, UpdateTicketStatusDto, UpdateUserRolesDto, UpdateUserStatusDto } from "./dto";
+import { SettlementService } from "../settlement/settlement.service";
 import { RequirePermissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
 
@@ -11,7 +12,10 @@ import { CurrentUser, type AuthUser } from "../common/decorators/current-user.de
 @ApiBearerAuth()
 @Controller("admin")
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly admin: AdminService,
+    private readonly settlement: SettlementService,
+  ) {}
 
   @Get("overview")
   @RequirePermissions("transaction:read:any")
@@ -93,9 +97,9 @@ export class AdminController {
 
   @Post("payouts/:id/approve")
   @RequirePermissions("payout:approve")
-  @ApiOperation({ summary: "Approve a pending payout" })
+  @ApiOperation({ summary: "Approve a pending payout and settle it to the seller's wallet" })
   approvePayout(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    return this.admin.approvePayout(user.id, id);
+    return this.settlement.approvePayout(id, user);
   }
 
   @Get("refunds")
@@ -107,9 +111,70 @@ export class AdminController {
 
   @Post("refunds/:id/approve")
   @RequirePermissions("refund:approve")
-  @ApiOperation({ summary: "Approve a pending refund" })
+  @ApiOperation({ summary: "Approve a pending refund and settle it to the buyer's wallet" })
   approveRefund(@Param("id") id: string, @CurrentUser() user: AuthUser) {
-    return this.admin.approveRefund(user.id, id);
+    return this.settlement.approveRefund(id, user);
+  }
+
+  // ----------------------------------------------------------------- disputes
+
+  @Get("disputes")
+  @RequirePermissions("dispute:resolve")
+  @ApiOperation({ summary: "List disputes (defaults to open ones)" })
+  listDisputes(@Query("status") status?: string) {
+    return this.admin.listDisputes({ status });
+  }
+
+  @Get("disputes/:id")
+  @RequirePermissions("dispute:resolve")
+  @ApiOperation({ summary: "Dispute detail with thread, parties and deliveries" })
+  getDispute(@Param("id") id: string) {
+    return this.admin.getDispute(id);
+  }
+
+  @Post("disputes/:id/messages")
+  @RequirePermissions("dispute:message")
+  @ApiOperation({ summary: "Reply on a dispute as the dispute team" })
+  disputeMessage(@Param("id") id: string, @Body() dto: AdminMessageDto, @CurrentUser() user: AuthUser) {
+    return this.admin.addDisputeMessage(user.id, id, dto.body);
+  }
+
+  @Post("disputes/:id/resolve")
+  @RequirePermissions("dispute:resolve")
+  @ApiOperation({ summary: "Decide a dispute (the resulting payout/refund needs another admin's approval)" })
+  async resolveDispute(@Param("id") id: string, @Body() dto: ResolveDisputeDto, @CurrentUser() user: AuthUser) {
+    await this.settlement.resolveDispute(id, user, dto.outcome, dto.rationale.trim());
+    return this.admin.getDispute(id);
+  }
+
+  // ------------------------------------------------------------------ support
+
+  @Get("support")
+  @RequirePermissions("support:manage")
+  @ApiOperation({ summary: "List support tickets (defaults to open/pending)" })
+  listTickets(@Query("status") status?: string) {
+    return this.admin.listTickets({ status });
+  }
+
+  @Get("support/:id")
+  @RequirePermissions("support:manage")
+  @ApiOperation({ summary: "Support ticket detail with its thread" })
+  getTicket(@Param("id") id: string) {
+    return this.admin.getTicket(id);
+  }
+
+  @Post("support/:id/messages")
+  @RequirePermissions("support:manage")
+  @ApiOperation({ summary: "Reply to a support ticket as support" })
+  replyTicket(@Param("id") id: string, @Body() dto: AdminMessageDto, @CurrentUser() user: AuthUser) {
+    return this.admin.replyTicket(user.id, id, dto.body);
+  }
+
+  @Patch("support/:id/status")
+  @RequirePermissions("support:manage")
+  @ApiOperation({ summary: "Change a support ticket's status" })
+  setTicketStatus(@Param("id") id: string, @Body() dto: UpdateTicketStatusDto, @CurrentUser() user: AuthUser) {
+    return this.admin.setTicketStatus(user.id, id, dto.status);
   }
 
   // -------------------------------------------------------------------- audit

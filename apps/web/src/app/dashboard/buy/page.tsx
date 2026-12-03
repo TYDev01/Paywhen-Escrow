@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { TransactionState } from "@escrow/core";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { StateBadge } from "@/components/dashboard/state-badge";
+import { notifyError, notifySuccess } from "@/lib/notify";
 import {
   displayAmount,
   useTransactions,
@@ -37,18 +37,17 @@ export default function BuyPage() {
   const [verifying, setVerifying] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [result, setResult] = useState<LookupResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
 
   async function claim() {
     if (!result) return;
     setClaiming(true);
-    setError(null);
     try {
       const res = await authedFetch<{ transactionId: string }>(`/agreements/claim/${encodeURIComponent(result.reference)}`, { method: "POST" });
+      notifySuccess("You’ve joined this escrow");
       router.push(`/dashboard/transactions/${res.transactionId}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t join this escrow. Try again.");
+      notifyError(err, "Couldn’t join this escrow. Try again.");
       setClaiming(false);
     }
   }
@@ -58,13 +57,12 @@ export default function BuyPage() {
     const reference = paymentId.trim();
     if (!reference) return;
     setVerifying(true);
-    setError(null);
     setResult(null);
     try {
       const found = await authedFetch<LookupResult>(`/transactions/by-reference/${encodeURIComponent(reference)}`);
       setResult(found);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t verify that payment ID. Try again.");
+      notifyError(err, "Couldn’t verify that payment ID. Try again.");
     } finally {
       setVerifying(false);
     }
@@ -113,11 +111,6 @@ export default function BuyPage() {
           </Button>
         </form>
 
-        {error && (
-          <p role="alert" className="mt-3 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        )}
 
         {result && (
           <div className="mt-4 rounded-xl border border-primary/30 bg-primary/5 p-4">

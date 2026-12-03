@@ -65,6 +65,7 @@ export class AdminService {
       pendingKyc,
       pendingPayouts,
       pendingRefunds,
+      pendingDeposits,
       recentUsers,
       recentTransactions,
       ledgerTotals,
@@ -76,6 +77,7 @@ export class AdminService {
       this.prisma.identityVerification.count({ where: { status: { in: [...PENDING_KYC_STATES] } } }),
       this.prisma.payout.count({ where: { status: "PENDING" } }),
       this.prisma.refund.count({ where: { status: "PENDING" } }),
+      this.prisma.walletDeposit.count({ where: { provider: "bank_transfer", status: "PENDING" } }),
       this.prisma.user.findMany({
         orderBy: { createdAt: "desc" },
         take: 6,
@@ -111,6 +113,7 @@ export class AdminService {
         openDisputes,
         openTickets,
         pendingKyc,
+        pendingDeposits,
         pendingPayouts,
         pendingRefunds,
       },

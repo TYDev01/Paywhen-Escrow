@@ -66,6 +66,7 @@ const PILL_TONES: Record<string, string> = {
   ACTIVE: "bg-success/15 text-success",
   VERIFIED: "bg-success/15 text-success",
   APPROVED: "bg-success/15 text-success",
+  SUCCEEDED: "bg-success/15 text-success",
   RESTRICTED: "bg-warning/15 text-warning",
   PENDING: "bg-warning/15 text-warning",
   IN_REVIEW: "bg-warning/15 text-warning",

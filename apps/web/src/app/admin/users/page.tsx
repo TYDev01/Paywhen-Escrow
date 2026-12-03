@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ROLES } from "@escrow/core";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { WorkspaceAvatar } from "@/components/dashboard/workspace-avatar";
 import { AdminFeedback, Pill, fmtDate, useAdmin, type LoadState } from "@/components/admin/admin-core";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface UserRow {
   id: string;
@@ -205,7 +205,6 @@ function ManageUserModal({ user, onClose, onSaved }: { user: UserRow; onClose: (
   const [roles, setRoles] = useState<string[]>(user.roles);
   const [status, setStatus] = useState(user.status);
   const [busy, setBusy] = useState<false | LoadState>(false);
-  const [error, setError] = useState<string | null>(null);
 
   function toggleRole(role: string) {
     setRoles((current) => current.includes(role) ? current.filter((r) => r !== role) : [...current, role]);
@@ -213,7 +212,6 @@ function ManageUserModal({ user, onClose, onSaved }: { user: UserRow; onClose: (
 
   async function save() {
     setBusy("loading");
-    setError(null);
     try {
       const rolesChanged = roles.slice().sort().join(",") !== user.roles.slice().sort().join(",");
       if (rolesChanged) {
@@ -222,9 +220,10 @@ function ManageUserModal({ user, onClose, onSaved }: { user: UserRow; onClose: (
       if (status !== user.status) {
         await authedFetch(`/admin/users/${user.id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
       }
+      notifySuccess("User updated", { description: user.displayName });
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t save changes.");
+      notifyError(err, "Couldn’t save changes. Try again.");
       setBusy(false);
     }
   }
@@ -255,7 +254,6 @@ function ManageUserModal({ user, onClose, onSaved }: { user: UserRow; onClose: (
           </select>
         </div>
 
-        {error && <p className="admin-error-text">{error}</p>}
 
         <div className="admin-modal-actions">
           <button type="button" className="admin-btn" onClick={onClose} disabled={busy === "loading"}>Cancel</button>

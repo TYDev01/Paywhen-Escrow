@@ -2,11 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { displayAmount, useTransactions } from "@/components/dashboard/transactions";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface DisputeSummary {
   id: string;
@@ -67,10 +67,10 @@ export default function DisputesPage() {
       setTransactionId("");
       setReason("");
       setCategory(DISPUTE_REASONS[1]);
-      setFeedback({ error: false, message: "Dispute opened." });
+      notifySuccess("Dispute opened", { description: "The escrow is on hold while we review it." });
       setAttempt((v) => v + 1);
     } catch (err) {
-      setFeedback({ error: true, message: err instanceof ApiError ? err.message : "Couldn’t open the dispute. Try again." });
+      notifyError(err, "Couldn’t open the dispute. Try again.");
     } finally {
       setSubmitting(false);
     }

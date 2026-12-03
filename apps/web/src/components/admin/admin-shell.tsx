@@ -8,6 +8,7 @@ import { authedFetch, getAccessToken, logout } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
 import { WorkspaceAvatar } from "@/components/dashboard/workspace-avatar";
 import { WorkspaceIcon, type WorkspaceIconName } from "@/components/dashboard/workspace-icon";
+import { notifySuccess } from "@/lib/notify";
 
 interface Me {
   displayName: string;
@@ -23,6 +24,7 @@ const NAV: NavItem[] = [
   { href: "/admin/transactions", label: "Transactions", icon: "history" },
   { href: "/admin/kyc", label: "KYC review", icon: "verify" },
   { href: "/admin/disputes", label: "Disputes", icon: "dispute" },
+  { href: "/admin/deposits", label: "Deposits", icon: "card" },
   { href: "/admin/approvals", label: "Approvals", icon: "wallet" },
   { href: "/admin/support", label: "Support", icon: "support" },
 ];
@@ -75,6 +77,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   async function signOut() {
     await logout();
+    notifySuccess("You’ve been logged out", { id: "logout" });
     router.replace("/login");
   }
 

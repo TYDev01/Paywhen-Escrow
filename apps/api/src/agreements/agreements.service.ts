@@ -19,6 +19,7 @@ import {
 } from "@escrow/core";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../prisma/prisma.service";
+import { renderEmail } from "../mail/templates";
 import { MailService } from "../mail/mail.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { generateReference } from "../common/reference";
@@ -425,13 +426,24 @@ export class AgreementsService {
     });
 
     const subject = `${ag.seller.displayName} invited you to an escrow payment`;
-    const text =
-      `${ag.seller.displayName} has set up a secure escrow payment and invited you as the buyer.\n\n` +
-      `Item: ${ag.title}\nAmount: ${amountLabel}\nPayment ID: ${tx.reference}\n\n` +
-      `${existing ? "Log in" : "Create an account"} and pay securely here:\n${link}\n\n` +
-      `Your money is held safely in escrow and only released when you confirm delivery.`;
-
-    await this.mail.send({ to: email, subject, text });
+    await this.mail.send({
+      to: email,
+      subject,
+      ...renderEmail({
+        preheader: `${ag.title}: ${amountLabel}, held safely until you confirm delivery.`,
+        heading: "You’ve been invited to pay securely",
+        paragraphs: [
+          `${ag.seller.displayName} has set up a secure escrow payment and invited you as the buyer.`,
+        ],
+        details: [
+          { label: "Item", value: ag.title },
+          { label: "Amount", value: amountLabel },
+          { label: "Payment ID", value: tx.reference },
+        ],
+        button: { label: existing ? "Log in and pay" : "Create an account and pay", url: link },
+        footnote: "Your money is held safely in escrow and only released to the seller when you confirm you’re happy with what you received.",
+      }),
+    });
 
     if (existing) {
       await this.notifications.notify(existing.id, {

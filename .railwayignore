@@ -1,0 +1,8 @@
+apps/web/Screens.html
+frontendskil.md
+task.md
+**/node_modules
+**/.next
+**/dist
+**/.env
+**/.env.*

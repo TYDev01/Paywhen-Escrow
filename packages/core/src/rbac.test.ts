@@ -31,6 +31,15 @@ describe("staff permissions", () => {
     expect(hasPermission(["SUPPORT"], "dispute:resolve")).toBe(false);
   });
 
+  it("lets only admins confirm bank deposits and edit platform settings", () => {
+    expect(hasPermission(["ADMIN"], "deposit:approve")).toBe(true);
+    expect(hasPermission(["ADMIN"], "settings:manage")).toBe(true);
+    for (const role of ["BUYER", "SELLER", "SUPPORT", "DISPUTE_AGENT", "COMPLIANCE"] as const) {
+      expect(hasPermission([role], "deposit:approve")).toBe(false);
+      expect(hasPermission([role], "settings:manage")).toBe(false);
+    }
+  });
+
   it("lets admins and support handle tickets, not buyers or sellers", () => {
     expect(hasPermission(["ADMIN"], "support:manage")).toBe(true);
     expect(hasPermission(["SUPPORT"], "support:manage")).toBe(true);

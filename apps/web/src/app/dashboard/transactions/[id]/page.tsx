@@ -4,12 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
-import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { StateBadge, stateLabel } from "@/components/dashboard/state-badge";
 import { displayAmount } from "@/components/dashboard/transactions";
 import { DeliverySection } from "@/components/dashboard/delivery-section";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface StateChange {
   id: string;
@@ -135,9 +135,10 @@ export default function TransactionDetailPage() {
     setNotice(null);
     try {
       await authedFetch(`/agreements/${tx.agreement.id}/accept`, { method: "POST" });
+      notifySuccess("Terms accepted");
       await load();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Could not accept.");
+      notifyError(err, "Couldn’t accept the terms. Try again.");
     } finally {
       setBusy(false);
     }
@@ -148,9 +149,10 @@ export default function TransactionDetailPage() {
     setNotice(null);
     try {
       await authedFetch(`/milestones/${id}/advance`, { method: "POST" });
+      notifySuccess("Milestone updated");
       await load();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Could not update the milestone.");
+      notifyError(err, "Couldn’t update the milestone. Try again.");
     } finally {
       setBusy(false);
     }
@@ -165,9 +167,10 @@ export default function TransactionDetailPage() {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
+      notifySuccess("Requirement updated");
       await load();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Could not update the requirement.");
+      notifyError(err, "Couldn’t update the requirement. Try again.");
     } finally {
       setBusy(false);
     }
@@ -180,9 +183,10 @@ export default function TransactionDetailPage() {
     setNotice(null);
     try {
       await authedFetch(`/pay/${encodeURIComponent(tx.reference)}`, { method: "POST" });
+      notifySuccess("Payment complete", { description: "Your money is held safely in escrow." });
       await load();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Could not complete the payment.");
+      notifyError(err, "Couldn’t complete the payment. Try again.");
     } finally {
       setBusy(false);
     }
@@ -199,9 +203,13 @@ export default function TransactionDetailPage() {
     setNotice(null);
     try {
       await authedFetch(`/transactions/${tx.id}/cancel`, { method: "POST" });
+      notifySuccess(
+        funded ? "Refund requested" : "Escrow cancelled",
+        funded ? { description: "The buyer is refunded once an admin approves it." } : {},
+      );
       await load();
     } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Could not cancel the escrow.");
+      notifyError(err, "Couldn’t cancel the escrow. Try again.");
     } finally {
       setBusy(false);
     }

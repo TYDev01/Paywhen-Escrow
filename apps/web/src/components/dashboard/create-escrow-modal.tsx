@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatMoney, deserializeMoney, isCurrencyCode } from "@escrow/core";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "./workspace-icon";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 // Payments run through the NGN wallet, so escrows are NGN only.
 const CURRENCIES = ["NGN"] as const;
@@ -143,9 +143,10 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
         method: "POST",
         body: JSON.stringify(payload),
       });
+      notifySuccess("Escrow created", { description: "Share the payment link with the other party." });
       onCreated(res.transaction.reference);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t create the escrow. Try again.");
+      notifyError(err, "Couldn’t create the escrow. Try again.");
     } finally {
       setSubmitting(false);
     }

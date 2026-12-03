@@ -1,26 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "./workspace-icon";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 export function EscrowShareCard({ reference, onDismiss }: { reference: string; onDismiss?: () => void }) {
   const link = typeof window !== "undefined" ? `${window.location.origin}/pay/${reference}` : `/pay/${reference}`;
   const [copied, setCopied] = useState(false);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
-  const [invite, setInvite] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
+      notifySuccess("Payment link copied");
       setTimeout(() => setCopied(false), 1800);
-    } catch { /* clipboard unavailable */ }
+    } catch {
+      notifyError("Couldn’t copy the link. Select it and copy it manually.", "");
+    }
   }
 
   async function sendInvite() {
@@ -28,18 +30,19 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
     if (!/^\S+@\S+\.\S+$/.test(value)) { setError("Enter a valid email."); return; }
     setSending(true);
     setError(null);
-    setInvite(null);
     try {
       const res = await authedFetch<{ registered: boolean }>(`/agreements/${encodeURIComponent(reference)}/invite`, {
         method: "POST",
         body: JSON.stringify({ email: value }),
       });
-      setInvite(res.registered
-        ? "Invitation sent — they were also notified in their account."
-        : "Invitation email sent. They can sign up and pay from the link.");
+      notifySuccess("Invitation sent", {
+        description: res.registered
+          ? "They were also notified in their account."
+          : "They can sign up and pay from the link.",
+      });
       setEmail("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t send the invite.");
+      notifyError(err, "Couldn’t send the invite. Try again.");
     } finally {
       setSending(false);
     }
@@ -84,7 +87,6 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
             <WorkspaceIcon name="send" className="size-4" /> {sending ? "Sending…" : "Invite"}
           </Button>
         </div>
-        {invite && <p className="mt-2 text-sm text-success">{invite}</p>}
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
       </div>
     </div>

@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +15,7 @@ import {
 import ChangePasswordPage from "../profile/password/page";
 import IdentityVerificationPage from "../kyc/page";
 import SupportPage from "../support/page";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 type SectionId = "profile" | "password" | "verification" | "support";
 
@@ -27,6 +27,15 @@ const DIAL_CODES = [
   { code: "KE", dial: "+254" },
   { code: "ZA", dial: "+27" },
 ];
+
+const KYC_LABEL: Record<string, string> = {
+  UNVERIFIED: "Not started",
+  PENDING: "In review",
+  IN_REVIEW: "In review",
+  VERIFIED: "Verified",
+  REJECTED: "Needs attention",
+  EXPIRED: "Expired",
+};
 
 function countryName(code?: string | null) {
   if (!code) return null;
@@ -107,7 +116,8 @@ function ProfileSection() {
         <dl className="mt-3">
           <DetailRow icon="mail" label="Email" value={account?.email ?? "—"} />
           <DetailRow icon="phone" label="Phone" value={account?.profile?.phone || "Not provided"} muted={!account?.profile?.phone} />
-          <DetailRow icon="card" label="BVN" value="Not provided" muted />
+          <DetailRow icon="verify" label="KYC verification" value={KYC_LABEL[account?.verification ?? ""] ?? "Not started"}
+            muted={account?.verification !== "VERIFIED"} />
           <DetailRow icon="doc" label="Account type" value="Personal" />
           <DetailRow icon="globe" label="Country"
             value={country ? `${flagEmoji(country)} ${countryName(country)}`.trim() : "Not provided"}
@@ -208,9 +218,9 @@ function PhoneNumberCard({ profile }: { profile: AccountProfile | null }) {
       await authedFetch("/me", { method: "PATCH", body: JSON.stringify({ phone }) });
       updateAccount?.({ profile: { ...(profile ?? { legalName: null, phone: null, country: null }), phone } });
       setNumber("");
-      setFeedback({ error: false, message: "Phone number updated." });
+      notifySuccess("Phone number updated");
     } catch (err) {
-      setFeedback({ error: true, message: err instanceof ApiError ? err.message : "Couldn’t update your phone number. Try again." });
+      notifyError(err, "Couldn’t update your phone number. Try again.");
     } finally {
       setSaving(false);
     }

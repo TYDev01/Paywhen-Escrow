@@ -7,10 +7,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { register as registerUser } from "@/lib/auth-store";
-import { ApiError } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const schema = z
   .object({
@@ -66,7 +66,6 @@ const fields: {
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const [next, setNext] = React.useState<string | null>(null);
   React.useEffect(() => {
     const n = new URLSearchParams(window.location.search).get("next");
@@ -80,24 +79,20 @@ export default function RegisterPage() {
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (values: FormValues) => {
-    setServerError(null);
     try {
       await registerUser(values.email, values.displayName, values.password);
+      notifySuccess("Account created", {
+        id: "register",
+        description: `We’ve sent a confirmation link to ${values.email.trim()}.`,
+      });
       router.push(next ?? "/dashboard");
     } catch (err) {
-      setServerError(
-        err instanceof ApiError ? err.message : "Could not reach the server. Try again.",
-      );
+      notifyError(err, "Couldn’t create your account. Try again.", { id: "register" });
     }
   };
 
   return (
     <PwysAuthShell title="Create your account" description="Create escrow agreements and manage them in one place.">
-      {serverError && (
-        <div role="alert" className="pwys-alert pwys-alert--error">
-          {serverError}
-        </div>
-      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
         {fields.map(({ name, label, type, autoComplete, description, placeholder }) => {

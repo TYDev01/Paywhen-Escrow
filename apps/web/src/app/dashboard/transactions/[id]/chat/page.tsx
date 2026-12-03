@@ -7,6 +7,7 @@ import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { ApiError } from "@/lib/api";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { displayAmount } from "@/components/dashboard/transactions";
+import { notifyError } from "@/lib/notify";
 
 interface TxDetail {
   id: string;
@@ -81,7 +82,7 @@ export default function DealChatPage() {
       setMessages(data.messages);
       setDraft("");
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Couldn’t send. Try again.");
+      notifyError(e, "Couldn’t send your message. Try again.");
     } finally {
       setSending(false);
     }

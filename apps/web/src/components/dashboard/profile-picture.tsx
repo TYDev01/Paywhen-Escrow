@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAccount, useWorkspaceAccountUpdate } from "./workspace-shell";
 import { WorkspaceAvatar } from "./workspace-avatar";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
@@ -55,9 +55,9 @@ export function ProfilePicture() {
       const { avatarUrl } = await authedFetch<{ avatarUrl: string }>("/me/avatar", { method: "PUT", body });
       updateAccount?.({ avatarUrl });
       reset();
-      setFeedback({ error: false, message: "Profile picture saved." });
+      notifySuccess("Profile picture saved");
     } catch (error) {
-      setFeedback({ error: true, message: error instanceof ApiError ? error.message : "Couldn’t upload your picture. Try again." });
+      notifyError(error, "Couldn’t upload your picture. Try again.");
     } finally {
       setUploading(false);
     }

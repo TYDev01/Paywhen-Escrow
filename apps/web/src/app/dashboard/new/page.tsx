@@ -7,9 +7,9 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
-import { ApiError } from "@/lib/api";
 import { Input, Field } from "@/components/ui/input";
 import { Container } from "@/components/ui/container";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 // Fee shown here is an estimate for the summary card; the exact fee is
 // calculated and recorded on the agreement server-side.
@@ -39,7 +39,6 @@ type FormValues = z.infer<typeof schema>;
 
 export default function NewEscrowPage() {
   const router = useRouter();
-  const [serverError, setServerError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!getAccessToken()) router.replace("/login");
@@ -86,7 +85,6 @@ export default function NewEscrowPage() {
   const money = (n: number) => `${sym}${Math.round(n).toLocaleString("en-NG")}`;
 
   const onSubmit = async (values: FormValues) => {
-    setServerError(null);
     try {
       // Only the buyer specifies product requirements; drop blank/too-short rows.
       const requirements =
@@ -100,9 +98,10 @@ export default function NewEscrowPage() {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      notifySuccess("Deal created", { description: "Share the payment link with the other party." });
       router.push(`/dashboard/transactions/${res.transaction.id}`);
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : "Could not create the agreement.");
+      notifyError(err, "Couldn’t create the deal. Try again.");
     }
   };
 
@@ -119,11 +118,6 @@ export default function NewEscrowPage() {
       </Link>
       <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">New deal</h1>
 
-      {serverError && (
-        <div role="alert" className="mt-5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
-          {serverError}
-        </div>
-      )}
 
       {/* Keep custom-control values in the form payload. */}
       <input type="hidden" {...register("creatorRole")} />

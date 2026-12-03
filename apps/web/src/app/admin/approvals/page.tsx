@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, fmtMoney, useAdmin } from "@/components/admin/admin-core";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface PayoutRow {
   id: string; reference: string; title: string; payee: string | null; origin: string;
@@ -26,19 +26,20 @@ export default function AdminApprovalsPage() {
 function ApprovalSection({ kind, title, verb }: { kind: "payouts" | "refunds"; title: string; verb: string }) {
   const { data, status, reload } = useAdmin<PayoutRow[]>(`/admin/${kind}?status=PENDING`);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   async function approve(row: PayoutRow) {
     const action = kind === "payouts" ? `pay ${row.payee ?? "the seller"}` : `refund ${row.payee ?? "the buyer"}`;
     if (!window.confirm(`Approve and ${action} ${fmtMoney(row.amountMinor, row.currency)} for ${row.reference}? This moves the money and can’t be undone.`)) return;
     const id = row.id;
     setBusyId(id);
-    setError(null);
     try {
       await authedFetch(`/admin/${kind}/${id}/approve`, { method: "POST" });
+      notifySuccess(kind === "payouts" ? "Payout approved" : "Refund approved", {
+        description: `${fmtMoney(row.amountMinor, row.currency)} for ${row.reference}`,
+      });
       reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : `Couldn’t approve this ${verb}.`);
+      notifyError(err, `Couldn’t approve this ${verb}. Try again.`);
     } finally {
       setBusyId(null);
     }
@@ -51,7 +52,6 @@ function ApprovalSection({ kind, title, verb }: { kind: "payouts" | "refunds"; t
         {data && <p>{data.length} pending</p>}
       </div>
 
-      {error && <p className="admin-error-text" style={{ padding: "0 1.25rem" }}>{error}</p>}
 
       {status !== "ready" || !data ? (
         <AdminFeedback status={status} onRetry={reload} />

@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, fmtDateTime, useAdmin } from "@/components/admin/admin-core";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface TicketRow {
   id: string;
@@ -102,16 +102,15 @@ function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, status, reload } = useAdmin<TicketDetail>(`/admin/support/${id}`);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  async function run(action: () => Promise<unknown>, fallback: string) {
+  async function run(action: () => Promise<unknown>, success: string, fallback: string) {
     setBusy(true);
-    setError(null);
     try {
       await action();
+      notifySuccess(success);
       reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
+      notifyError(err, fallback);
     } finally {
       setBusy(false);
     }
@@ -121,11 +120,11 @@ function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
     run(async () => {
       await authedFetch(`/admin/support/${id}/messages`, { method: "POST", body: JSON.stringify({ body: reply.trim() }) });
       setReply("");
-    }, "Couldn’t send the reply.");
+    }, "Reply sent", "Couldn’t send the reply. Try again.");
 
   const setTicketStatus = (next: TicketDetail["status"]) =>
     run(() => authedFetch(`/admin/support/${id}/status`, { method: "PATCH", body: JSON.stringify({ status: next }) }),
-      "Couldn’t change the status.");
+      `Ticket marked ${next.toLowerCase().replace(/_/g, " ")}`, "Couldn’t change the status. Try again.");
 
   return (
     <div className="admin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Support ticket"
@@ -164,7 +163,6 @@ function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
             )}
 
-            {error && <p className="admin-error-text">{error}</p>}
 
             <div className="admin-modal-actions">
               <button type="button" className="admin-btn" onClick={onClose} disabled={busy}>Close</button>

@@ -757,6 +757,12 @@ html.dark .pwys-logo-img.is-dark { display: block; }
 .pwys-alert--error { border-color: rgba(255, 107, 107, 0.4); background: rgba(255, 107, 107, 0.1); color: #ffb4b4; }
 .pwys-alert--success { border-color: rgba(255, 214, 10, 0.4); background: rgba(255, 214, 10, 0.1); color: var(--yellow); }
 
+/* Result screens (email confirmed, link sent, broken link): same rhythm as a form. */
+.pwys-auth-status { margin-top: 2rem; display: flex; flex-direction: column; gap: 1rem; }
+.pwys-auth-status > .pwys-alert { margin-top: 0; }
+.pwys-auth-status > .pwys-auth-switch { margin-top: 0.5rem; }
+.pwys-auth-status-note { color: var(--txt-dim); font-size: 0.9375rem; line-height: 1.5; }
+
 .pwys-auth-switch { margin-top: 1.5rem; font-size: 0.9375rem; color: var(--txt-dim); }
 .pwys-link { color: var(--yellow); font-weight: 600; }
 .pwys-link:hover { text-decoration: underline; }

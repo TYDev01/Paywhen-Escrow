@@ -37,6 +37,8 @@ export const PERMISSIONS = [
   "ledger:read",
   "audit:read",
   "support:manage",
+  "deposit:approve",
+  "settings:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -81,6 +83,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "dispute:message",
     "dispute:resolve",
     "support:manage",
+    "deposit:approve",
+    "settings:manage",
   ],
 };
 

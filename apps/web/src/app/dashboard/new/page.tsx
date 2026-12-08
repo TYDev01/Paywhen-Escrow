@@ -13,7 +13,7 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 
 // Fee shown here is an estimate for the summary card; the exact fee is
 // calculated and recorded on the agreement server-side.
-const FEE_PCT = 1.5;
+const FEE_PCT = 2;
 
 const CURRENCIES = ["NGN", "USD", "EUR", "GBP", "JPY"] as const;
 const SYMBOL: Record<string, string> = { NGN: "₦", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };

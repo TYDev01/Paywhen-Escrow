@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,6 +17,7 @@ import { ProfilePicture } from "@/components/dashboard/profile-picture";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const schema = z.object({
   displayName: z.string().trim().min(2, "Enter a display name.").max(80, "Use 80 characters or fewer."),
@@ -24,6 +26,9 @@ const schema = z.object({
   country: z.string().trim().toUpperCase().regex(/^(?:[A-Z]{2})?$/, "Use a two-letter country code, such as NG."),
 });
 type ProfileValues = z.infer<typeof schema>;
+
+/** Verification statuses where the next step is uploading an ID document. */
+const KYC_NEEDS_DOCUMENT = ["UNVERIFIED", "REJECTED", "EXPIRED"];
 
 const fields: {
   name: keyof ProfileValues;
@@ -48,16 +53,15 @@ function profileValues(displayName: string, profile: AccountProfile | null): Pro
 }
 
 export default function ProfilePage() {
+  const router = useRouter();
   const account = useWorkspaceAccount();
   const updateAccount = useWorkspaceAccountUpdate();
-  const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<ProfileValues>({
     resolver: zodResolver(schema),
     defaultValues: profileValues(account?.displayName ?? "", account?.profile ?? null),
   });
 
   async function save(values: ProfileValues) {
-    setFeedback(null);
     try {
       const profile = await authedFetch<AccountProfile>("/me", {
         method: "PATCH",
@@ -65,14 +69,20 @@ export default function ProfilePage() {
       });
       updateAccount?.({ displayName: values.displayName, profile });
       reset(profileValues(values.displayName, profile));
-      setFeedback({ error: false, message: "Profile saved." });
+      // Step 1 of identity verification is a legal name + country. Once that's on
+      // file and verification hasn't started (or needs redoing), go to step 2.
+      const kycReady = Boolean(profile.legalName?.trim()) && /^[A-Z]{2}$/.test(profile.country?.trim().toUpperCase() ?? "");
+      if (kycReady && KYC_NEEDS_DOCUMENT.includes(account?.verification ?? "UNVERIFIED")) {
+        notifySuccess("Profile saved", { description: "Next, upload an identity document to verify your account." });
+        router.push("/dashboard/kyc#document");
+        return;
+      }
+      notifySuccess("Profile saved");
     } catch (error) {
-      setFeedback({
-        error: true,
-        message: error instanceof ApiError && error.status === 401
-          ? "Your session expired. Sign in again to update your profile."
-          : "Couldn’t save your profile. Try again.",
-      });
+      notifyError(
+        error instanceof ApiError && error.status === 401 ? "Your session expired. Sign in again to update your profile." : error,
+        "Couldn’t save your profile. Try again.",
+      );
     }
   }
 
@@ -97,7 +107,6 @@ export default function ProfilePage() {
             })}
             <div className="workspace-settings-actions">
               <Button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : "Save changes"}</Button>
-              {feedback && <p role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
             </div>
           </form>
         </section>

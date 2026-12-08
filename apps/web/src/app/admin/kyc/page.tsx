@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, useAdmin } from "@/components/admin/admin-core";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface KycRow {
   id: string;
@@ -117,9 +117,12 @@ function ReviewModal({ row, onClose, onDone }: { row: KycRow; onClose: () => voi
     try {
       const body = decision === "APPROVE" ? { decision, level } : { decision, reason: reason.trim() };
       await authedFetch(`/admin/kyc/${row.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      notifySuccess(decision === "APPROVE" ? "Verification approved" : "Verification rejected", {
+        description: row.user.displayName,
+      });
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t submit the decision.");
+      notifyError(err, "Couldn’t submit the decision. Try again.");
       setBusy(false);
     }
   }

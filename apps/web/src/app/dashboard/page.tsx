@@ -14,7 +14,36 @@ import {
   type TransactionSummary,
 } from "@/components/dashboard/transactions";
 
-const BVN_KEY = "escrow.bvnBannerDismissed";
+const KYC_KEY = "escrow.kycBannerDismissed";
+
+/** What the KYC banner says for each verification status (none once verified). */
+const KYC_BANNER: Record<string, { title: string; body: string; cta: string; tone: "warning" | "info" | "danger" }> = {
+  UNVERIFIED: {
+    title: "Complete your KYC verification",
+    body: "Verify your identity with a government-issued ID to unlock the full features of your account, including larger escrows.",
+    cta: "Verify identity",
+    tone: "warning",
+  },
+  PENDING: {
+    title: "KYC verification in review",
+    body: "We’ve received your documents and will let you know once they’ve been checked.",
+    cta: "View status",
+    tone: "info",
+  },
+  REJECTED: {
+    title: "KYC verification needs attention",
+    body: "We couldn’t verify your identity from the documents you sent. Please submit them again.",
+    cta: "Try again",
+    tone: "danger",
+  },
+  EXPIRED: {
+    title: "Renew your KYC verification",
+    body: "Your identity verification has expired. Submit your ID again to keep the full features of your account.",
+    cta: "Renew",
+    tone: "warning",
+  },
+};
+KYC_BANNER.IN_REVIEW = KYC_BANNER.PENDING;
 
 const HOLDING = new Set(["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION", "RELEASE_PENDING", "RELEASE_PROCESSING"]);
 const AWAITING = new Set(["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT", "PAYMENT_PROCESSING"]);
@@ -42,17 +71,17 @@ const QUICK_ACTIONS: { label: string; hint: string; icon: WorkspaceIconName; box
 export default function DashboardPage() {
   const account = useWorkspaceAccount();
   const { data } = useTransactions();
-  const [showBvn, setShowBvn] = useState(true);
+  const [showKyc, setShowKyc] = useState(true);
   const [hideBalance, setHideBalance] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
   const { wallet, setWallet } = useWallet();
   const [fundOpen, setFundOpen] = useState(false);
 
-  // BVN banner dismissal is per-viewer.
+  // KYC banner dismissal is per-viewer.
   useEffect(() => {
     try {
-      if (localStorage.getItem(BVN_KEY) === "true") setShowBvn(false);
+      if (localStorage.getItem(KYC_KEY) === "true") setShowKyc(false);
     } catch {
       /* ignore */
     }
@@ -74,24 +103,37 @@ export default function DashboardPage() {
 
   const mask = (value: string) => (hideBalance ? "••••••" : value);
 
-  function dismissBvn() {
-    setShowBvn(false);
-    try { localStorage.setItem(BVN_KEY, "true"); } catch { /* ignore */ }
+  function dismissKyc() {
+    setShowKyc(false);
+    try { localStorage.setItem(KYC_KEY, "true"); } catch { /* ignore */ }
   }
+  const kycBanner = account ? KYC_BANNER[account.verification] : undefined;
+  const kycToneClass = {
+    warning: "bg-warning/15 text-warning",
+    info: "bg-primary/15 text-primary",
+    danger: "bg-danger/15 text-danger",
+  };
 
   return (
     <div className="workspace-content">
-      {showBvn && (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface p-4">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning">
-            <WorkspaceIcon name="dispute" className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-display font-semibold">Add your BVN</p>
-            <p className="text-sm text-fg-muted">Verify your identity with your Bank Verification Number to unlock the full features of your account.</p>
+      {showKyc && kycBanner && (
+        // Phones: icon + text across the full width, close in the corner, button
+        // full-width below. From `sm` up: one row.
+        <div className="relative mb-5 rounded-xl border border-border bg-surface p-4 sm:flex sm:items-center sm:gap-3">
+          <div className="flex items-start gap-3 pr-8 sm:min-w-0 sm:flex-1 sm:items-center sm:pr-0">
+            <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${kycToneClass[kycBanner.tone]}`}>
+              <WorkspaceIcon name={kycBanner.tone === "info" ? "verify" : "dispute"} className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display font-semibold leading-snug">{kycBanner.title}</p>
+              <p className="mt-0.5 text-sm text-fg-muted">{kycBanner.body}</p>
+            </div>
           </div>
-          <Button asChild size="sm"><Link href="/dashboard/kyc">Add BVN</Link></Button>
-          <button type="button" aria-label="Dismiss" onClick={dismissBvn} className="grid size-8 place-items-center rounded-md text-fg-muted hover:bg-surface-muted">
+          <Button asChild size="sm" className="mt-3 w-full sm:mt-0 sm:w-auto">
+            <Link href="/dashboard/kyc">{kycBanner.cta}</Link>
+          </Button>
+          <button type="button" aria-label="Dismiss" onClick={dismissKyc}
+            className="absolute right-2 top-2 grid size-8 place-items-center rounded-md text-fg-muted hover:bg-surface-muted sm:static">
             <WorkspaceIcon name="close" className="size-4" />
           </button>
         </div>
@@ -305,14 +347,19 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
             </table>
           </div>
         ) : (
-          <div className="mt-5 flex items-end gap-2" style={{ height: "180px" }} role="img" aria-label="Sales and purchases by month">
+          // Columns may shrink (min-w-0) so 12 months always fit; on phones the
+          // bars and gaps are slimmer and months show as a single letter.
+          <div className="mt-5 flex items-end gap-1 sm:gap-2" style={{ height: "180px" }} role="img" aria-label="Sales and purchases by month">
             {data.map((m) => (
-              <div key={m.key} className="flex flex-1 flex-col items-center gap-1">
-                <div className="flex h-full w-full items-end justify-center gap-1">
-                  <span className="w-2.5 rounded-t bg-primary" style={{ height: `${(m.sales / max) * 100}%` }} title={`Sales ${fmt.format(m.sales)}`} />
-                  <span className="w-2.5 rounded-t bg-success" style={{ height: `${(m.purchases / max) * 100}%` }} title={`Purchases ${fmt.format(m.purchases)}`} />
+              <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                <div className="flex h-full w-full items-end justify-center gap-0.5 sm:gap-1">
+                  <span className="w-1.5 rounded-t bg-primary sm:w-2.5" style={{ height: `${(m.sales / max) * 100}%` }} title={`Sales ${fmt.format(m.sales)}`} />
+                  <span className="w-1.5 rounded-t bg-success sm:w-2.5" style={{ height: `${(m.purchases / max) * 100}%` }} title={`Purchases ${fmt.format(m.purchases)}`} />
                 </div>
-                <span className="text-[0.65rem] text-fg-muted">{m.label}</span>
+                <span className="text-[0.65rem] text-fg-muted" title={m.label}>
+                  <span className="sm:hidden">{m.label.charAt(0)}</span>
+                  <span className="hidden sm:inline">{m.label}</span>
+                </span>
               </div>
             ))}
           </div>

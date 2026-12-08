@@ -762,6 +762,19 @@ ${faqItems}
 <span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span>
 </div>
 </div>
+<!--Start of Tawk.to Script-->
+<script type="text/javascript">
+var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
+(function(){
+var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
+s1.async=true;
+s1.src='https://embed.tawk.to/6b17910aad0d1141be7372b2/1k9a0t578';
+s1.charset='UTF-8';
+s1.setAttribute('crossorigin','*');
+s0.parentNode.insertBefore(s1,s0);
+})();
+</script>
+<!--End of Tawk.to Script-->
 </footer>
 <button id="lp-top" type="button" aria-label="Back to top" title="Back to top"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
 `;

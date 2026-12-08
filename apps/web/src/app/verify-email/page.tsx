@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth-store";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 export default function VerifyEmailPage() {
   const [state, setState] = React.useState<"working" | "done" | "error">("working");
-  const [message, setMessage] = React.useState<string | null>(null);
   const [signedIn, setSignedIn] = React.useState(false);
 
   React.useEffect(() => {
@@ -16,39 +16,52 @@ export default function VerifyEmailPage() {
     const token = new URLSearchParams(window.location.search).get("token");
     if (!token) {
       setState("error");
-      setMessage("This verification link is incomplete. Open the link from your email again.");
+      notifyError("This confirmation link is incomplete. Open the link from your email again.", "", { id: "verify-email" });
       return;
     }
     apiFetch("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) })
-      .then(() => setState("done"))
+      .then(() => {
+        setState("done");
+        notifySuccess("Email confirmed", { id: "verify-email" });
+      })
       .catch((err: unknown) => {
         setState("error");
-        setMessage(err instanceof ApiError ? err.message : "Could not reach the server. Try again.");
+        // The heading explains what went wrong; keep the toast to one plain sentence
+        // (a malformed link would otherwise surface a raw validation message).
+        notifyError(
+          err instanceof TypeError ? err : "This confirmation link is invalid or has expired.",
+          "This confirmation link is invalid or has expired.",
+          { id: "verify-email" },
+        );
       });
   }, []);
 
+  const heading = {
+    working: { title: "Confirming your email", description: "This only takes a moment." },
+    done: { title: "Email confirmed", description: "You’re all set to create, fund and pay for escrows." },
+    error: { title: "That link didn’t work", description: "Confirmation links expire after 24 hours and stop working once a newer one is sent." },
+  }[state];
+
   return (
-    <PwysAuthShell title="Confirm your email" description="One quick step before you can create and pay for escrows.">
-      {state === "working" && <p role="status">Confirming your email address…</p>}
-      {state === "done" && (
-        <>
-          <p role="status" className="pwys-alert pwys-alert--success">Your email address is confirmed.</p>
+    <PwysAuthShell title={heading.title} description={heading.description}>
+      <div className="pwys-auth-status">
+        {state === "working" && <p role="status" className="pwys-auth-status-note">Checking your link…</p>}
+        {state === "done" && (
           <Link href={signedIn ? "/dashboard" : "/login"} className="pwys-btn pwys-btn-block">
             {signedIn ? "Go to your dashboard" : "Log in"}
           </Link>
-        </>
-      )}
-      {state === "error" && (
-        <>
-          <div role="alert" className="pwys-alert pwys-alert--error">{message}</div>
-          <p className="pwys-auth-switch">
-            You can send a new link from your dashboard.{" "}
-            <Link href={signedIn ? "/dashboard" : "/login"} className="pwys-link">
-              {signedIn ? "Go to dashboard" : "Log in"}
+        )}
+        {state === "error" && (
+          <>
+            <Link href={signedIn ? "/dashboard" : "/login"} className="pwys-btn pwys-btn-block">
+              {signedIn ? "Go to your dashboard" : "Log in"}
             </Link>
-          </p>
-        </>
-      )}
+            <p className="pwys-auth-status-note">
+              {signedIn ? "Use “Resend the link” at the top of your dashboard to get a new one." : "After you log in, use “Resend the link” at the top of your dashboard."}
+            </p>
+          </>
+        )}
+      </div>
     </PwysAuthShell>
   );
 }

@@ -57,12 +57,27 @@ model WalletDeposit {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   amountMinor BigInt
   currency    String   @default("NGN")
-  status      String   @default("SUCCEEDED") // PENDING | SUCCEEDED | FAILED
-  provider    String   // "sandbox" | a real provider name
+  status      String   @default("SUCCEEDED") // PENDING | SUCCEEDED | FAILED | REJECTED | CANCELLED
+  provider    String   // "sandbox" | "bank_transfer" | a real provider name
   providerRef String?
+  // Manual bank transfers: what the user declared, and the admin's review.
+  declaredMinor   BigInt?
+  senderName      String?
+  reviewedById    String?
+  reviewedAt      DateTime?
+  rejectionReason String?
   createdAt   DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+// Platform-wide settings an admin edits, e.g. the bank account users pay into.
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }
 
 enum UserStatus {

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceAvatar } from "./workspace-avatar";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icon";
 import { NotificationBell } from "./notification-bell";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 export interface AccountProfile {
   legalName: string | null;
@@ -188,6 +189,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   async function signOut() {
     setSigningOut(true);
     await logout();
+    notifySuccess("You’ve been logged out", { id: "logout" });
     router.replace("/login");
   }
 
@@ -309,15 +311,17 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        {account && !account.emailVerified && <VerifyEmailBanner email={account.email} />}
-        {account?.status === "RESTRICTED" && (
-          <div className="workspace-panel" role="status" style={{ margin: "1rem 1.5rem 0", padding: "0.85rem 1.1rem" }}>
-            <p className="text-sm">
-              <strong>Your account is restricted.</strong> You can view your escrows and messages, but you can’t
-              create, claim or pay for escrows or fund your wallet. Contact support for help.
-            </p>
-          </div>
-        )}
+        <div className="workspace-notices">
+          {account && !account.emailVerified && <VerifyEmailBanner email={account.email} />}
+          {account?.status === "RESTRICTED" && (
+            <div className="workspace-panel workspace-notice" role="status">
+              <p className="text-sm">
+                <strong>Your account is restricted.</strong> You can view your escrows and messages, but you can’t
+                create, claim or pay for escrows or fund your wallet. Contact support for help.
+              </p>
+            </div>
+          )}
+        </div>
         {accountContext ? (
           <AccountContext.Provider value={accountContext}>{children}</AccountContext.Provider>
         ) : accountError ? (
@@ -336,8 +340,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         {TAB_ITEMS.map(({ href, label, icon, match }) => {
           const active = match(pathname);
           return (
-            <Link key={href} href={href} aria-label={label} aria-current={active ? "page" : undefined}>
+            <Link key={href} href={href} aria-current={active ? "page" : undefined}>
               <WorkspaceIcon name={icon} />
+              <span className="workspace-tabbar-label">{label}</span>
             </Link>
           );
         })}
@@ -362,17 +367,21 @@ function VerifyEmailBanner({ email }: { email: string }) {
     try {
       await authedFetch("/auth/resend-verification", { method: "POST" });
       setState("sent");
-    } catch {
+      notifySuccess("Confirmation email sent", { description: `Check ${email} for the new link.` });
+    } catch (err) {
       setState("error");
+      notifyError(err, "Couldn’t send the confirmation email. Try again.");
     }
   }
   return (
-    <div className="workspace-panel" role="status" style={{ margin: "1rem 1.5rem 0", padding: "0.85rem 1.1rem" }}>
+    <div className="workspace-panel workspace-notice" role="status">
       <p className="text-sm">
-        <strong>Confirm your email address.</strong> We sent a link to {email}. You need to confirm it before
-        you can create, claim or pay for escrows or fund your wallet.{" "}
+        <strong>Confirm your email address.</strong> We sent a link to <span className="[overflow-wrap:anywhere]">{email}</span>. You
+        need to confirm it before you can create, claim or pay for escrows or fund your wallet.
+      </p>
+      <p className="mt-1.5 text-sm">
         {state === "sent" ? (
-          <span>A new link is on its way.</span>
+          <span className="text-fg-muted">A new link is on its way.</span>
         ) : (
           <button type="button" className="workspace-text-link" onClick={resend} disabled={state === "sending"}>
             {state === "sending" ? "Sending…" : state === "error" ? "Couldn’t send. Try again" : "Resend the link"}

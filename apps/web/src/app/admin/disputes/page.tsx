@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { StateBadge } from "@/components/dashboard/state-badge";
 import { AdminFeedback, Pill, fmtDate, fmtDateTime, fmtMoney, useAdmin } from "@/components/admin/admin-core";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface DisputeRow {
   id: string;
@@ -123,9 +123,10 @@ function DisputeModal({ id, onClose }: { id: string; onClose: () => void }) {
     try {
       await authedFetch(`/admin/disputes/${id}/messages`, { method: "POST", body: JSON.stringify({ body: reply.trim() }) });
       setReply("");
+      notifySuccess("Message sent");
       reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t send the message.");
+      notifyError(err, "Couldn’t send the message. Try again.");
     } finally {
       setBusy(false);
     }
@@ -145,9 +146,10 @@ function DisputeModal({ id, onClose }: { id: string; onClose: () => void }) {
         method: "POST",
         body: JSON.stringify({ outcome, rationale: rationale.trim() }),
       });
+      notifySuccess("Decision recorded", { description: "Another admin must approve the money movement." });
       reload();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t record the decision.");
+      notifyError(err, "Couldn’t record the decision. Try again.");
     } finally {
       setBusy(false);
     }

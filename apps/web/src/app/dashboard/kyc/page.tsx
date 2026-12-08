@@ -2,12 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { stateLabel } from "@/components/dashboard/state-badge";
 import { useWorkspaceAccountUpdate } from "@/components/dashboard/workspace-shell";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { Button } from "@/components/ui/button";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const documentTypes = {
   PASSPORT: "Passport",
@@ -122,6 +122,18 @@ export default function IdentityVerificationPage() {
     return () => request.abort();
   }, [loadAttempt, updateAccount]);
 
+  // Arriving from the profile page (…/kyc#document): bring step 2 into view and
+  // put focus on the first field so the user can carry straight on.
+  useEffect(() => {
+    if (!verification || window.location.hash !== "#document") return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("document")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const select = document.getElementById("kyc-document-type") as HTMLSelectElement | null;
+      if (select && !select.disabled) select.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [verification]);
+
   async function submitDocument(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!front || !back || !documentType) return;
@@ -138,12 +150,9 @@ export default function IdentityVerificationPage() {
       setFront(undefined);
       setBack(undefined);
       setDocumentType("");
-      setFeedback({ error: false, message: "Your document was submitted." });
+      notifySuccess("Document submitted", { description: "We’ll let you know once it’s been reviewed." });
     } catch (error) {
-      setFeedback({
-        error: true,
-        message: error instanceof ApiError ? error.message : "Couldn’t upload your document. Try again.",
-      });
+      notifyError(error, "Couldn’t upload your document. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -194,7 +203,7 @@ export default function IdentityVerificationPage() {
               </div>
               <span className="workspace-kyc-step-status">{verification.profileReady ? "Complete" : "Action needed"}</span>
             </li>
-            <li>
+            <li id="document" className="scroll-mt-24">
               <span className="workspace-kyc-number" data-complete={documentComplete} aria-hidden="true">
                 {documentComplete ? <WorkspaceIcon name="check" /> : "2"}
               </span>
@@ -240,6 +249,8 @@ export default function IdentityVerificationPage() {
               </div>
               <span className="workspace-kyc-step-status">{documentComplete ? "Submitted" : verification.canUpload ? "Ready" : "Waiting"}</span>
             </li>
+            {/* Hidden until a live verification provider is connected or there's a review result to show. */}
+            {identityStep !== "Unavailable" && (
             <li>
               <span className="workspace-kyc-number" data-complete={status === "VERIFIED"} aria-hidden="true">
                 {status === "VERIFIED" ? <WorkspaceIcon name="check" /> : "3"}
@@ -256,6 +267,7 @@ export default function IdentityVerificationPage() {
               </div>
               <span className="workspace-kyc-step-status">{identityStep}</span>
             </li>
+            )}
           </ol>
         ) : loadError ? (
           <div className="workspace-message" role="alert">

@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { clearTokens } from "@/lib/auth-store";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
+import { notifyError } from "@/lib/notify";
 
 const schema = z
   .object({
@@ -26,7 +27,6 @@ export default function ResetPasswordPage() {
   const router = useRouter();
   const [token, setToken] = React.useState<string | null>(null);
   const [ready, setReady] = React.useState(false);
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -39,7 +39,6 @@ export default function ResetPasswordPage() {
   }, []);
 
   const onSubmit = async (values: FormValues) => {
-    setServerError(null);
     try {
       await apiFetch("/auth/reset-password", {
         method: "POST",
@@ -49,19 +48,21 @@ export default function ResetPasswordPage() {
       clearTokens();
       router.replace("/login?passwordChanged=1");
     } catch (err) {
-      setServerError(err instanceof ApiError ? err.message : "Could not reach the server. Try again.");
+      notifyError(err, "Couldn’t reset your password. Try again.", { id: "reset-password" });
     }
   };
 
   return (
     <PwysAuthShell title="Choose a new password" description="This signs you out everywhere else.">
       {ready && !token ? (
-        <div role="alert" className="pwys-alert pwys-alert--error">
-          This reset link is incomplete. Open the link from your email again.
+        <div className="pwys-auth-status">
+          <div role="alert" className="pwys-alert pwys-alert--error">
+            This reset link is incomplete. Open the link from your email again.
+          </div>
+          <Link href="/forgot-password" className="pwys-btn pwys-btn-block">Send a new link</Link>
         </div>
       ) : (
         <>
-          {serverError && <div role="alert" className="pwys-alert pwys-alert--error">{serverError}</div>}
           <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
             <PwysField label="New password" htmlFor="newPassword" error={errors.newPassword?.message}>
               <PwysInput id="newPassword" type="password" autoComplete="new-password" {...register("newPassword")} />

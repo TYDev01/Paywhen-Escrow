@@ -33,14 +33,26 @@
   --accent: 255 214 10;
 }
 
+/* Mobile top bar: floating, frosted glass, stays put while the page scrolls. */
 .workspace-mobile-header {
+  position: sticky;
+  top: calc(.6rem + env(safe-area-inset-top));
+  z-index: 45;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.25rem;
-  padding: .5rem 1rem;
-  border-bottom: 1px solid rgb(var(--border));
-  background: rgb(var(--surface));
+  min-height: 3.75rem;
+  margin: .6rem .75rem 0;
+  padding: .45rem .5rem .45rem 1rem;
+  border: 1px solid rgb(var(--border) / 0.6);
+  border-radius: 1.25rem;
+  background: rgb(var(--surface) / 0.7);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .workspace-mobile-header { background: rgb(var(--surface) / 0.96); }
 }
 
 .workspace-menu-toggle,
@@ -216,6 +228,9 @@
 
 .workspace-main {
   min-width: 0;
+  /* Never let a too-wide child scroll the whole page sideways on phones.
+     `clip` (unlike `hidden`) doesn't create a scroll container, so sticky bars still work. */
+  overflow-x: clip;
 }
 
 /* Top header (desktop): page title + notifications, theme toggle, user menu. */
@@ -392,6 +407,20 @@
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2.5rem);
 }
+
+/* Account notices above the page (confirm email, restricted): same column and
+   side padding as .workspace-content so their edges line up with the page. */
+.workspace-notices {
+  width: 100%;
+  max-width: 100rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.workspace-notices:empty { display: none; }
+.workspace-notice { padding: 0.85rem 1.1rem; }
 
 .workspace-content.max-w-3xl { max-width: 48rem; }
 .workspace-content.max-w-4xl { max-width: 56rem; }
@@ -1017,24 +1046,34 @@
   right: 16px;
   bottom: calc(16px + env(safe-area-inset-bottom));
   z-index: 50;
-  height: 68px;
+  height: 72px;
   display: flex;
   justify-content: space-around;
   align-items: center;
+  gap: 4px;
+  padding: 0 8px;
   border-radius: 24px;
-  background: rgba(0, 0, 0, 0.88);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25);
 }
 
 .workspace-tabbar a {
   display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 88px;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  gap: 3px;
+  height: 58px;
   border-radius: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
   color: #a1a1a6;
   transition: color .2s ease, background .2s ease;
 }
@@ -1045,7 +1084,8 @@
 }
 
 .workspace-tabbar a:active { transform: scale(.95); }
-.workspace-tabbar svg { width: 22px; height: 22px; }
+.workspace-tabbar svg { width: 22px; height: 22px; flex-shrink: 0; }
+.workspace-tabbar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* Keep page content clear of the floating bar on mobile. */
 @media (max-width: 54.99rem) {

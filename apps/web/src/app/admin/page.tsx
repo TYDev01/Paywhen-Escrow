@@ -7,7 +7,7 @@ import { AdminFeedback, Pill, fmtDate, fmtMoney, useAdmin } from "@/components/a
 interface Overview {
   users: { total: number; byStatus: Record<string, number> };
   transactions: { total: number; byState: Record<string, number> };
-  queues: { openDisputes: number; openTickets: number; pendingKyc: number; pendingPayouts: number; pendingRefunds: number };
+  queues: { openDisputes: number; openTickets: number; pendingKyc: number; pendingDeposits: number; pendingPayouts: number; pendingRefunds: number };
   ledgerTotals: { type: string; currency: string; balanceMinor: string }[];
   recentUsers: { id: string; email: string; displayName: string; status: string; createdAt: string }[];
   recentTransactions: { id: string; reference: string; state: string; title: string; amountMinor: string; currency: string; createdAt: string }[];
@@ -36,6 +36,7 @@ export default function AdminOverviewPage() {
     { label: "Pending KYC", value: data.queues.pendingKyc, href: "/admin/kyc" },
     { label: "Open disputes", value: data.queues.openDisputes, href: "/admin/transactions" },
     { label: "Open tickets", value: data.queues.openTickets, href: "/admin/transactions" },
+    { label: "Deposits to confirm", value: data.queues.pendingDeposits, href: "/admin/deposits" },
     { label: "Payouts to approve", value: data.queues.pendingPayouts, href: "/admin/approvals" },
     { label: "Refunds to approve", value: data.queues.pendingRefunds, href: "/admin/approvals" },
   ];

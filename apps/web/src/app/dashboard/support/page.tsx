@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "@/lib/api";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const DEPARTMENTS = [
   ["PAYMENTS", "Payments"],
@@ -163,9 +163,10 @@ function NewTicketForm({ onCancel, onCreated }: { onCancel: () => void; onCreate
     setSubmitting(true);
     try {
       await authedFetch("/support/tickets", { method: "POST", body: JSON.stringify(payload) });
+      notifySuccess("Ticket opened", { description: "Our support team will reply here." });
       onCreated();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn’t open your ticket. Try again.");
+      notifyError(err, "Couldn’t open your ticket. Try again.");
     } finally {
       setSubmitting(false);
     }

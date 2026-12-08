@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import { authedFetch, clearTokens } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import { notifyError } from "@/lib/notify";
 
 const schema = z.object({
   currentPassword: z.string().min(1, "Enter your current password.").max(200),
@@ -33,14 +34,12 @@ const fields = [
 
 export default function ChangePasswordPage() {
   const router = useRouter();
-  const [feedback, setFeedback] = useState<string>();
   const [changed, setChanged] = useState(false);
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<PasswordValues>({
     resolver: zodResolver(schema),
   });
 
   async function change({ currentPassword, newPassword }: PasswordValues) {
-    setFeedback(undefined);
     try {
       await authedFetch("/auth/change-password", {
         method: "POST",
@@ -51,10 +50,9 @@ export default function ChangePasswordPage() {
       setChanged(true);
       router.replace("/login?passwordChanged=1");
     } catch (error) {
-      setFeedback(
-        error instanceof ApiError
-          ? error.status === 429 ? "Too many attempts. Wait a minute and try again." : error.message
-          : "Couldn’t change your password. Try again.",
+      notifyError(
+        error instanceof ApiError && error.status === 429 ? "Too many attempts. Wait a minute and try again." : error,
+        "Couldn’t change your password. Try again.",
       );
     }
   }
@@ -85,7 +83,6 @@ export default function ChangePasswordPage() {
             <Button type="submit" disabled={isSubmitting || changed}>
               {isSubmitting ? "Changing…" : changed ? "Password changed" : "Change password"}
             </Button>
-            {feedback && <p role="alert">{feedback}</p>}
           </div>
         </form>
       </section>

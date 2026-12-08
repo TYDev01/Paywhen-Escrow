@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./editorial.css";
 import { RouteProgress } from "@/components/ui/route-progress";
+import { AppToaster } from "@/components/ui/app-toaster";
 
 // Self-hosted via next/font/local using woff2 files committed to the repo
 // (src/fonts). This keeps the build network-independent — no fetch from Google
@@ -44,7 +45,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
+    // The inline theme script adds `dark` before hydration; that one attribute is expected to differ.
+    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
       <head>
         {/*
           Apply the saved (or OS-preferred) theme before first paint so pages
@@ -59,6 +61,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <RouteProgress />
+        {/* Before the page so it subscribes first: toasts fired on page load aren't lost. */}
+        <AppToaster />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-fg"

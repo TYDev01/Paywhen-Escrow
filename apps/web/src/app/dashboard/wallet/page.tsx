@@ -1,8 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { authedFetch } from "@/lib/auth-store";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
-import { FundWalletModal, fmtNaira, useWallet } from "@/components/dashboard/wallet";
+import {
+  BankAccountCard,
+  FundWalletModal,
+  depositStatus,
+  fmtNaira,
+  useWallet,
+  type Wallet,
+} from "@/components/dashboard/wallet";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 function fmtDateTime(iso: string): string {
   return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -11,13 +20,28 @@ function fmtDateTime(iso: string): string {
 export default function WalletPage() {
   const { wallet, status, setWallet } = useWallet();
   const [fundOpen, setFundOpen] = useState(false);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const pending = wallet?.deposits.filter((d) => d.status === "PENDING") ?? [];
+
+  async function cancelDeposit(id: string, reference: string) {
+    if (!window.confirm(`Cancel ${reference}? Only do this if you didn’t send the money.`)) return;
+    setCancelling(id);
+    try {
+      setWallet(await authedFetch<Wallet>(`/wallet/deposits/${id}/cancel`, { method: "POST" }));
+      notifySuccess("Transfer cancelled", { description: reference });
+    } catch (err) {
+      notifyError(err, "Couldn’t cancel this transfer. Try again.");
+    } finally {
+      setCancelling(null);
+    }
+  }
 
   return (
     <div className="workspace-content">
       <header className="workspace-page-heading">
         <div>
           <h1>Wallet</h1>
-          <p>Fund your account and review your top-up history.</p>
+          <p>Fund your account and track your top-ups.</p>
         </div>
       </header>
 
@@ -46,6 +70,11 @@ export default function WalletPage() {
               <WorkspaceIcon name="plus" className="size-4" /> Fund account
             </button>
           </div>
+          {pending.length > 0 && (
+            <p className="mt-3 text-sm font-medium text-black/75">
+              {fmtNaira(pending.reduce((sum, d) => sum + BigInt(d.declaredMinor), 0n))} awaiting confirmation
+            </p>
+          )}
           {wallet && !wallet.fundingEnabled && (
             <p className="mt-3 text-sm text-black/70">{wallet.reason ?? "Funding is not configured."}</p>
           )}
@@ -54,6 +83,20 @@ export default function WalletPage() {
           )}
         </div>
       </section>
+
+      {wallet?.fundingMethod === "bank_transfer" && wallet.bankAccount && (
+        <section className="workspace-panel mt-5" aria-label="Bank transfer details">
+          <div className="workspace-panel-heading"><h2 className="font-display font-bold">Fund by bank transfer</h2></div>
+          <div className="workspace-panel-body">
+            <ol className="mb-4 list-decimal space-y-1 pl-5 text-sm text-fg-muted">
+              <li>Tap <strong className="text-fg">Fund account</strong> and enter the amount to get your payment reference.</li>
+              <li>Transfer that amount to the account below, with the reference as the narration.</li>
+              <li>We confirm the money arrived and credit your wallet. You’ll be notified.</li>
+            </ol>
+            <BankAccountCard account={wallet.bankAccount} />
+          </div>
+        </section>
+      )}
 
       {/* History */}
       <section className="workspace-panel mt-5" aria-label="Deposit history">
@@ -68,21 +111,37 @@ export default function WalletPage() {
           <div className="workspace-table-scroll">
             <table className="workspace-table" aria-label="Deposits">
               <thead>
-                <tr><th scope="col">Reference</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Date</th></tr>
+                <tr><th scope="col">Reference</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
-                {wallet.deposits.map((d) => (
-                  <tr key={d.id}>
-                    <th scope="row" className="font-mono text-sm">{d.reference}</th>
-                    <td data-label="Amount" className="whitespace-nowrap font-semibold tabular-nums">{fmtNaira(d.amountMinor)}</td>
-                    <td data-label="Status">
-                      <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-900">
-                        {d.status.toLowerCase()}
-                      </span>
-                    </td>
-                    <td data-label="Date" className="whitespace-nowrap text-fg-muted">{fmtDateTime(d.createdAt)}</td>
-                  </tr>
-                ))}
+                {wallet.deposits.map((d) => {
+                  const st = depositStatus(d.status);
+                  const adjusted = d.status === "SUCCEEDED" && d.declaredMinor !== d.amountMinor;
+                  return (
+                    <tr key={d.id}>
+                      <th scope="row" className="font-mono text-sm">{d.reference}</th>
+                      <td data-label="Amount" className="whitespace-nowrap font-semibold tabular-nums">
+                        {fmtNaira(d.amountMinor)}
+                        {adjusted && <div className="text-xs font-normal text-fg-muted">You entered {fmtNaira(d.declaredMinor)}</div>}
+                      </td>
+                      <td data-label="Status">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${st.tone}`}>{st.label}</span>
+                        {d.status === "REJECTED" && d.rejectionReason && (
+                          <div className="mt-1 max-w-xs text-xs text-fg-muted">{d.rejectionReason}</div>
+                        )}
+                      </td>
+                      <td data-label="Date" className="whitespace-nowrap text-fg-muted">{fmtDateTime(d.createdAt)}</td>
+                      <td data-label="">
+                        {d.status === "PENDING" && d.provider === "bank_transfer" && (
+                          <button type="button" onClick={() => cancelDeposit(d.id, d.reference)} disabled={cancelling === d.id}
+                            className="text-sm font-semibold text-fg-muted underline hover:text-fg disabled:opacity-50">
+                            {cancelling === d.id ? "Cancelling…" : "Cancel"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

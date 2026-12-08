@@ -7,10 +7,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { login } from "@/lib/auth-store";
-import { ApiError } from "@/lib/api";
 import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -20,15 +20,15 @@ type FormValues = z.infer<typeof schema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const [passwordChanged, setPasswordChanged] = React.useState(false);
   const [next, setNext] = React.useState<string | null>(null);
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setPasswordChanged(params.get("passwordChanged") === "1");
+    if (params.get("passwordChanged") === "1") {
+      notifySuccess("Password updated", { id: "password-changed", description: "Log in with your new password." });
+    }
     const n = params.get("next");
     setNext(safeNext(n));
   }, []);
-  const [serverError, setServerError] = React.useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -36,29 +36,17 @@ export default function LoginPage() {
   } = useForm<FormValues>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (values: FormValues) => {
-    setServerError(null);
     try {
       await login(values.email, values.password);
+      notifySuccess("Welcome back!", { id: "login" });
       router.push(next ?? "/dashboard");
     } catch (err) {
-      setServerError(
-        err instanceof ApiError ? err.message : "Could not reach the server. Try again.",
-      );
+      notifyError(err, "Couldn’t log you in. Try again.", { id: "login" });
     }
   };
 
   return (
     <PwysAuthShell title="Welcome back" description="Log in to manage your transactions.">
-      {passwordChanged && (
-        <p role="status" className="pwys-alert pwys-alert--success">
-          Password updated. Sign in with your new password.
-        </p>
-      )}
-      {serverError && (
-        <div role="alert" className="pwys-alert pwys-alert--error">
-          {serverError}
-        </div>
-      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
         <PwysField label="Email" htmlFor="email" error={errors.email?.message}>

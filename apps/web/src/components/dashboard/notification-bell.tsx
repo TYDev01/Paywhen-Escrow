@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authedFetch } from "@/lib/auth-store";
 import { WorkspaceIcon } from "./workspace-icon";
+import { notifyError } from "@/lib/notify";
 
 interface NotificationItem {
   id: string;
@@ -50,12 +51,16 @@ export function NotificationBell() {
   async function markRead(id: string) {
     try {
       setData(await authedFetch<NotificationsResponse>(`/notifications/${id}/read`, { method: "POST" }));
-    } catch { /* ignore */ }
+    } catch (err) {
+      notifyError(err, "Couldn’t mark that notification as read.");
+    }
   }
   async function markAll() {
     try {
       setData(await authedFetch<NotificationsResponse>("/notifications/read-all", { method: "POST" }));
-    } catch { /* ignore */ }
+    } catch (err) {
+      notifyError(err, "Couldn’t mark your notifications as read.");
+    }
   }
 
   const unread = data?.unreadCount ?? 0;

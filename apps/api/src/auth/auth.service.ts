@@ -12,6 +12,7 @@ import { ConfigService } from "@nestjs/config";
 import * as argon2 from "argon2";
 import { randomBytes, createHash } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
+import { renderEmail, type EmailContent } from "../mail/templates";
 import { MailService } from "../mail/mail.service";
 import type { ChangePasswordDto, RegisterDto, LoginDto } from "./dto";
 import { PASSWORD_CHANGED_ACTION, passwordVersion } from "./password-version";
@@ -146,7 +147,7 @@ export class AuthService {
     }
 
     this.logger.log(`Registered user ${user.id}`);
-    await this.sendVerificationEmail(user);
+    await this.sendVerificationEmail(user, "welcome");
     return this.issueTokens(user, meta);
   }
 
@@ -179,7 +180,7 @@ export class AuthService {
       });
     }
     if (!user || !ok || user.status === "DEACTIVATED") {
-      throw new UnauthorizedException("Invalid credentials");
+      throw new UnauthorizedException("That email and password don’t match. Check them and try again.");
     }
     return this.issueTokens(user, meta);
   }
@@ -242,19 +243,52 @@ export class AuthService {
 
   // ------------------------------------------------------- email verification
 
-  private async sendVerificationEmail(user: { id: string; email: string; displayName: string }) {
+  /**
+   * The signup email doubles as the welcome email (one email, not two): it
+   * greets the user and carries the confirmation button. Resends are shorter.
+   */
+  private async sendVerificationEmail(
+    user: { id: string; email: string; displayName: string },
+    kind: "welcome" | "resend" = "resend",
+  ) {
     const token = await this.jwt.signAsync(
       { sub: user.id, email: user.email.toLowerCase(), purpose: VERIFY_EMAIL_PURPOSE },
       { secret: this.purposeSecret, expiresIn: VERIFY_EMAIL_TTL_S },
     );
     const link = this.webUrl(`/verify-email?token=${encodeURIComponent(token)}`);
+    const button = { label: "Confirm my email", url: link };
+    const footnote = "This link expires in 24 hours. If you didn’t create an account, you can ignore this email.";
+    const content: EmailContent =
+      kind === "welcome"
+        ? {
+            preheader: "Confirm your email to start buying and selling safely.",
+            heading: `Welcome, ${user.displayName}!`,
+            paragraphs: [
+              "Thanks for joining Pay When You See. Buy and sell with anyone, knowing the money only moves when the buyer is happy with what they got.",
+              "First, confirm your email address. You’ll need to before you can create, fund or pay for an escrow.",
+            ],
+            button,
+            steps: [
+              { title: "Agree the deal", body: "Create an escrow with the item, price and inspection period, or open a payment link someone sent you." },
+              { title: "The buyer pays into escrow", body: "We hold the money safely. The seller can see it’s there, so they can ship with confidence." },
+              { title: "Inspect, then release", body: "The buyer checks the item. Once they’re satisfied, the seller gets paid. If something’s wrong, open a dispute." },
+            ],
+            footnote,
+          }
+        : {
+            preheader: "Your new confirmation link is inside.",
+            heading: "Confirm your email address",
+            paragraphs: [
+              `Hi ${user.displayName},`,
+              "Here’s your new link. Confirm your email to start creating and paying for escrows.",
+            ],
+            button,
+            footnote,
+          };
     await this.mail.send({
       to: user.email,
-      subject: "Confirm your email address",
-      text:
-        `Hi ${user.displayName},\n\n` +
-        `Confirm your email address to start creating and paying for escrows:\n${link}\n\n` +
-        `This link expires in 24 hours. If you didn’t create an account, you can ignore this email.`,
+      subject: kind === "welcome" ? "Welcome to Pay When You See: confirm your email" : "Confirm your email address",
+      ...renderEmail(content),
     });
   }
 
@@ -301,11 +335,16 @@ export class AuthService {
     await this.mail.send({
       to: user.email,
       subject: "Reset your password",
-      text:
-        `Hi ${user.displayName},\n\n` +
-        `Someone asked to reset the password for your account. To choose a new one, open:\n${link}\n\n` +
-        `This link expires in 30 minutes and works once. If you didn’t ask for this, ignore this email; ` +
-        `your password stays the same.`,
+      ...renderEmail({
+        preheader: "Use this link to choose a new password.",
+        heading: "Reset your password",
+        paragraphs: [
+          `Hi ${user.displayName},`,
+          "Someone asked to reset the password for your account. Choose a new one with the button below.",
+        ],
+        button: { label: "Choose a new password", url: link },
+        footnote: "This link expires in 30 minutes and works once. If you didn’t ask for this, ignore this email; your password stays the same.",
+      }),
     });
     await this.prisma.auditLog.create({
       data: { entityType: "User", entityId: user.id, action: "account.password_reset_requested" },

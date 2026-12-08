@@ -8,6 +8,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
+import { notifyError, notifySuccess } from "@/lib/notify";
 
 interface PaySummary {
   reference: string;
@@ -60,6 +61,7 @@ export default function PayPage() {
     try {
       await authedFetch(`/pay/${encodeURIComponent(reference)}`, { method: "POST" });
       setPaid(true);
+      notifySuccess("Payment complete", { description: "Your money is held safely in escrow." });
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Couldn’t complete the payment.";
       if (err instanceof ApiError && err.status === 401) {
@@ -67,7 +69,8 @@ export default function PayPage() {
         return;
       }
       if (/insufficient/i.test(msg)) setInsufficient(true);
-      setError(msg);
+      // Kept inline too: it carries the next step (fund wallet / try again).
+      setError(notifyError(err, "Couldn’t complete the payment."));
       setPaying(false);
     }
   }

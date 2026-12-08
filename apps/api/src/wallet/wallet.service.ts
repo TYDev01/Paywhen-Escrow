@@ -9,6 +9,7 @@ import { generateReference } from "../common/reference";
 import { walletCode } from "../common/accounts";
 import { lockUser } from "../common/tx-state";
 import type { FundWalletDto } from "./dto";
+import { BankTransferService } from "./bank-transfer.service";
 
 const CURRENCY = "NGN";
 const MIN_MINOR = 100n; // ₦1.00
@@ -28,32 +29,42 @@ export class WalletService {
     private readonly ledger: LedgerService,
     private readonly payments: PaymentsService,
     private readonly notifications: NotificationsService,
+    private readonly bankTransfer: BankTransferService,
   ) {}
 
   async getWallet(userId: string) {
     const caps = this.payments.capabilities();
-    const [balanceMinor, deposits] = await Promise.all([
+    const [balanceMinor, deposits, bankAccount] = await Promise.all([
       this.ledger.balanceFor(walletCode(userId)),
       this.prisma.walletDeposit.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
         take: 20,
       }),
+      this.bankTransfer.getBankAccount(),
     ]);
+    // A configured bank account means funding is by manual bank transfer, which
+    // takes precedence over the sandbox's instant test money.
+    const fundingMethod = bankAccount ? "bank_transfer" : caps.sandbox ? "sandbox" : null;
     return {
       currency: CURRENCY,
       balanceMinor,
-      fundingEnabled: caps.sandbox || caps.liveMoneyMovementEnabled,
-      testMode: caps.sandbox,
+      fundingEnabled: fundingMethod !== null,
+      fundingMethod,
+      testMode: fundingMethod === "sandbox",
       provider: caps.provider,
-      reason: caps.sandbox || caps.liveMoneyMovementEnabled ? undefined : caps.reason,
+      reason: fundingMethod ? undefined : "Wallet funding isn’t available yet. Please check back soon.",
+      bankAccount,
       deposits: deposits.map((d) => ({
         id: d.id,
         reference: d.reference,
         amountMinor: d.amountMinor,
+        declaredMinor: d.declaredMinor ?? d.amountMinor,
         currency: d.currency,
         status: d.status,
         provider: d.provider,
+        senderName: d.senderName,
+        rejectionReason: d.rejectionReason,
         createdAt: d.createdAt,
       })),
     };
@@ -69,6 +80,9 @@ export class WalletService {
     if (amountMinor < MIN_MINOR) throw new BadRequestException("The minimum top-up is ₦1.");
     if (amountMinor > MAX_MINOR) throw new BadRequestException("The maximum top-up is ₦5,000,000.");
 
+    if (await this.bankTransfer.getBankAccount()) {
+      throw new BadRequestException("Fund your wallet by bank transfer using the account details on your Wallet page.");
+    }
     const caps = this.payments.capabilities();
     if (!caps.sandbox && !caps.liveMoneyMovementEnabled) {
       throw new ServiceUnavailableException(caps.reason ?? "Funding is not available.");

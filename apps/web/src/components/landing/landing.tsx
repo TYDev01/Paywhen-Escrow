@@ -19,7 +19,7 @@ import "./landing.css";
  * real pricing.
  */
 
-const FEE_PCT = 1.5;
+const FEE_PCT = 2;
 
 const STEP_DATA = [
   { title: "Buyer pays", body: "Money goes into escrow, not straight to the seller." },

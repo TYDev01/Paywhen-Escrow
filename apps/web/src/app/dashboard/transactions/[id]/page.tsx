@@ -10,6 +10,7 @@ import { StateBadge, stateLabel } from "@/components/dashboard/state-badge";
 import { displayAmount } from "@/components/dashboard/transactions";
 import { DeliverySection } from "@/components/dashboard/delivery-section";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { useIdempotencyKey } from "@/lib/idempotency";
 
 interface StateChange {
   id: string;
@@ -109,6 +110,7 @@ export default function TransactionDetailPage() {
   const [loading, setLoading] = React.useState(true);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const payIdem = useIdempotencyKey();
   const [lastMessage, setLastMessage] = React.useState<ChatPreview | null>(null);
 
   const load = React.useCallback(async () => {
@@ -182,7 +184,11 @@ export default function TransactionDetailPage() {
     setBusy(true);
     setNotice(null);
     try {
-      await authedFetch(`/pay/${encodeURIComponent(tx.reference)}`, { method: "POST" });
+      await authedFetch(`/pay/${encodeURIComponent(tx.reference)}`, {
+        method: "POST",
+        headers: payIdem.headers(tx.reference),
+      });
+      payIdem.reset();
       notifySuccess("Payment complete", { description: "Your money is held safely in escrow." });
       await load();
     } catch (err) {

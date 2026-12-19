@@ -9,6 +9,7 @@ import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { useIdempotencyKey } from "@/lib/idempotency";
 
 interface PaySummary {
   reference: string;
@@ -33,6 +34,7 @@ export default function PayPage() {
   const params = useParams<{ reference: string }>();
   const reference = params.reference;
   const router = useRouter();
+  const idem = useIdempotencyKey();
 
   const [summary, setSummary] = useState<PaySummary | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "notfound">("loading");
@@ -59,7 +61,11 @@ export default function PayPage() {
     setError(null);
     setInsufficient(false);
     try {
-      await authedFetch(`/pay/${encodeURIComponent(reference)}`, { method: "POST" });
+      await authedFetch(`/pay/${encodeURIComponent(reference)}`, {
+        method: "POST",
+        headers: idem.headers(reference),
+      });
+      idem.reset();
       setPaid(true);
       notifySuccess("Payment complete", { description: "Your money is held safely in escrow." });
     } catch (err) {

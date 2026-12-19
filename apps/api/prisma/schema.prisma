@@ -758,3 +758,27 @@ model AuditLog {
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
 }
+
+// --------------------------------------------------------------------------
+// Idempotency keys (HTTP layer)
+// --------------------------------------------------------------------------
+
+// One row per (user, Idempotency-Key) sent to a money-moving endpoint. While a
+// request runs the row is IN_PROGRESS; on success it stores the response so a
+// retry with the same key gets the same answer instead of a second execution.
+// Failed requests delete their row so the client can retry with the same key.
+model IdempotencyRecord {
+  id           String   @id @default(uuid())
+  userId       String
+  key          String
+  requestHash  String
+  status       String // IN_PROGRESS | COMPLETED
+  responseCode Int?
+  responseBody Json?
+  startedAt    DateTime @default(now())
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+}

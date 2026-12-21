@@ -275,6 +275,9 @@ model Milestone {
   status      MilestoneStatus @default(PENDING)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  // Payouts of this stage's share (one live at a time; idempotencyKey
+  // `milestone:<id>` stops duplicates).
+  payouts     Payout[]
 
   @@unique([agreementId, order])
 }
@@ -282,12 +285,15 @@ model Milestone {
 enum MilestoneStatus {
   PENDING
   DELIVERED
-  RELEASED
+  APPROVED   // buyer approved; this stage's payout awaits admin approval
+  RELEASED   // this stage's money has been paid to the seller
   CANCELLED
 }
 
-// Metadata for a supporting image on an escrow. `storageKey` is null until an
-// object-storage backend is configured; the bytes themselves are not persisted.
+// A supporting image on an escrow. Bytes live in `content` (re-encoded WebP,
+// metadata stripped) until an object-storage backend is configured, at which
+// point `storageKey` takes over. Rows created before images were stored have
+// neither.
 model AgreementImage {
   id           String   @id @default(uuid())
   agreementId  String
@@ -296,6 +302,7 @@ model AgreementImage {
   contentType  String
   sizeBytes    Int
   storageKey   String?
+  content      Bytes?
   uploadedById String
   createdAt    DateTime @default(now())
 
@@ -418,6 +425,12 @@ model Payout {
   currency      String
   status        PayoutStatus @default(PENDING)
   idempotencyKey String  @unique
+  // Per-stage payouts: the milestone this pays, and the platform fee taken
+  // from the hold alongside it (hold debit = amountMinor + feeMinor). Null for
+  // whole-escrow payouts, where the fee is whatever the hold has left.
+  milestoneId   String?
+  milestone     Milestone? @relation(fields: [milestoneId], references: [id])
+  feeMinor      BigInt?
   approvedById  String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -429,6 +442,7 @@ enum PayoutStatus {
   PROCESSING
   PAID
   FAILED
+  CANCELLED  // superseded before approval (e.g. a full release, refund or dispute)
 }
 
 model Refund {
@@ -558,7 +572,8 @@ model Evidence {
   delivery    Delivery? @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
   disputeId   String?
   dispute     Dispute?  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
-  storageKey  String   // object-storage key; access is authorized per-request
+  storageKey  String?  // object-storage key, once configured; access is authorized per-request
+  content     Bytes?   // file bytes while there's no object storage (images re-encoded, PDFs as-is)
   fileName    String
   contentType String
   sizeBytes   Int

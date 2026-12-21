@@ -173,14 +173,6 @@ export class AgreementsService {
           milestones: milestones.length
             ? { create: milestones.map((m, i) => ({ order: i, title: m.title, amountMinor: m.amountMinor })) }
             : undefined,
-          images: dto.images?.length
-            ? { create: dto.images.map((img) => ({
-                fileName: img.fileName,
-                contentType: img.contentType,
-                sizeBytes: img.sizeBytes,
-                uploadedById: actor.id,
-              })) }
-            : undefined,
           requirements: requirements.length
             ? { create: requirements.map((r, i) => ({
                 order: i,

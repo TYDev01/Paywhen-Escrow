@@ -11,7 +11,7 @@ export class MilestonesController {
   constructor(private readonly milestones: MilestonesService) {}
 
   @Post(":id/advance")
-  @ApiOperation({ summary: "Advance a milestone (seller delivers, then buyer releases)" })
+  @ApiOperation({ summary: "Advance a milestone (seller delivers, then buyer approves and that stage is paid out)" })
   advance(@Param("id") id: string, @CurrentUser() user: AuthUser) {
     return this.milestones.advance(id, user.id);
   }

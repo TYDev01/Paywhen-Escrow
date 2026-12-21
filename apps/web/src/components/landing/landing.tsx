@@ -184,6 +184,21 @@ export function Landing() {
       });
     });
 
+    // ---- Mobile menu --------------------------------------------------
+    const menuBtn = $("#lp-menu-btn");
+    const menu = $("#lp-menu");
+    const setMenu = (open: boolean) => {
+      if (!menu || !menuBtn) return;
+      menu.hidden = !open;
+      menuBtn.setAttribute("aria-expanded", String(open));
+      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      menuBtn.classList.toggle("open", open);
+    };
+    menuBtn?.addEventListener("click", () => setMenu(menu?.hidden ?? false));
+    menu?.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", onKey);
+
     // ---- Back to top --------------------------------------------------
     const topBtn = $("#lp-top");
     const header = $("#lp-header");
@@ -205,6 +220,7 @@ export function Landing() {
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
@@ -280,10 +296,21 @@ const MARKUP = `
 <a href="#disputes" style="color: #d2d2d7; text-decoration: none">Disputes</a>
 </div>
 <div style="display: flex; align-items: center; gap: 16px; font-size: 14px">
-<a href="/login" style="color: #d2d2d7; text-decoration: none">Sign in</a>
+<a class="hide-sm" href="/login" style="color: #d2d2d7; text-decoration: none">Sign in</a>
 <a class="btn" href="/register" style="background: #ffd60a; color: #000; text-decoration: none; font-weight: 600; padding: 10px 18px; border-radius: 999px; min-height: 40px; display: inline-flex; align-items: center">Start a transaction</a>
+<button id="lp-menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="lp-menu" class="lp-menu-btn">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="lp-menu-open" d="M4 7h16M4 12h16M4 17h16"></path><path class="lp-menu-close" d="M6 6l12 12M18 6L6 18"></path></svg>
+</button>
 </div>
 </nav>
+<div id="lp-menu" class="lp-menu" hidden>
+<a href="#how">How it works</a>
+<a href="#usecases">Use cases</a>
+<a href="#fees">Fees</a>
+<a href="#security">Security</a>
+<a href="#disputes">Disputes</a>
+<a href="/login" class="lp-menu-signin">Sign in</a>
+</div>
 </header>
 
 <section id="top" style="padding: 110px 24px 0; text-align: center; position: relative; overflow: hidden">
@@ -642,8 +669,8 @@ const MARKUP = `
 </div>
 <div class="card reveal" style="background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 16px">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path><path d="M12 15v2"></path></svg>
-<h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Two-step sign-in</h3>
-<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">A one-time code is needed to log in and to release any payment.</p>
+<h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Protected sign-in</h3>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">Verified email, and sign-in locks after repeated failed attempts. Only the buyer can release a payment.</p>
 </div>
 </div>
 </div>
@@ -657,7 +684,7 @@ const MARKUP = `
 </div>
 <div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="grid-column: 1 / -1; background: #000; color: #fff; border-radius: 32px; padding: 48px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: space-between">
-<div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each part is released as it's delivered.</p></div>
+<div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each stage is paid out when the client approves it.</p></div>
 <div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; justify-content: space-between; font-size: 14px; color: #a1a1a6"><span>Design</span><span>Build</span><span>Launch</span></div>
 <div style="height: 10px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden"><div class="mile" style="height: 100%; background: #ffd60a; border-radius: 999px"></div></div>

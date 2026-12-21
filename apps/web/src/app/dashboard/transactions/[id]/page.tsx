@@ -9,6 +9,7 @@ import { Container } from "@/components/ui/container";
 import { StateBadge, stateLabel } from "@/components/dashboard/state-badge";
 import { displayAmount } from "@/components/dashboard/transactions";
 import { DeliverySection } from "@/components/dashboard/delivery-section";
+import { DisputeEvidence } from "@/components/dashboard/dispute-evidence";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useIdempotencyKey } from "@/lib/idempotency";
 
@@ -24,7 +25,12 @@ interface Milestone {
   order: number;
   title: string;
   amountMinor: string;
-  status: "PENDING" | "DELIVERED" | "RELEASED" | "CANCELLED";
+  status: "PENDING" | "DELIVERED" | "APPROVED" | "RELEASED" | "CANCELLED";
+}
+interface DealImage {
+  id: string;
+  fileName: string;
+  dataUrl: string;
 }
 interface Requirement {
   id: string;
@@ -110,11 +116,20 @@ function stateNote(state: string, role: "BUYER" | "SELLER" | undefined): string 
 const MILESTONE_ACTIVE = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
 
 const milestoneTone: Record<Milestone["status"], string> = {
-  PENDING: "bg-warning/15 text-warning",
-  DELIVERED: "bg-primary/15 text-primary",
-  RELEASED: "bg-success/15 text-success",
+  PENDING: "bg-surface-muted text-fg-muted",
+  DELIVERED: "bg-amber-100 text-amber-900",
+  APPROVED: "bg-amber-100 text-amber-900",
+  RELEASED: "bg-emerald-100 text-emerald-900",
   CANCELLED: "bg-surface-muted text-fg-muted",
 };
+const milestoneLabel: Record<Milestone["status"], string> = {
+  PENDING: "Not delivered",
+  DELIVERED: "Awaiting approval",
+  APPROVED: "Payout processing",
+  RELEASED: "Paid",
+  CANCELLED: "Cancelled",
+};
+const FEE_PAYER_LABEL: Record<string, string> = { BUYER: "paid by buyer", SELLER: "paid by seller", SPLIT: "split 50/50" };
 
 export default function TransactionDetailPage() {
   const params = useParams<{ id: string }>();
@@ -125,6 +140,9 @@ export default function TransactionDetailPage() {
   const [busy, setBusy] = React.useState(false);
   const payIdem = useIdempotencyKey();
   const [lastMessage, setLastMessage] = React.useState<ChatPreview | null>(null);
+  const [images, setImages] = React.useState<DealImage[]>([]);
+  const [zoomed, setZoomed] = React.useState<DealImage | null>(null);
+  const [dispute, setDispute] = React.useState<{ id: string; status: string } | null>(null);
 
   const load = React.useCallback(async () => {
     const data = await authedFetch<TxDetail>(`/transactions/${params.id}`);
@@ -159,12 +177,36 @@ export default function TransactionDetailPage() {
     }
   };
 
-  const advanceMilestone = async (id: string) => {
+  // Supporting images load separately (they're the heavy part of the deal).
+  const agreementId = tx?.agreement.id;
+  React.useEffect(() => {
+    if (!agreementId) return;
+    authedFetch<DealImage[]>(`/agreements/${agreementId}/images`)
+      .then(setImages)
+      .catch(() => { /* images are best-effort */ });
+  }, [agreementId]);
+
+  // The latest dispute on this deal, for its evidence section.
+  const txState = tx?.state;
+  React.useEffect(() => {
+    if (!txState) return;
+    authedFetch<{ id: string; status: string; transactionId: string }[]>("/disputes")
+      .then((list) => setDispute(list.find((d) => d.transactionId === params.id) ?? null))
+      .catch(() => { /* best-effort */ });
+  }, [txState, params.id]);
+
+  const advanceMilestone = async (m: Milestone) => {
+    if (m.status === "DELIVERED") {
+      const ok = window.confirm(`Approve "${m.title}"? Its share of the payment will be paid out to the seller. This can’t be undone.`);
+      if (!ok) return;
+    }
+    const id = m.id;
     setBusy(true);
     setNotice(null);
     try {
       await authedFetch(`/milestones/${id}/advance`, { method: "POST" });
-      notifySuccess("Milestone updated");
+      notifySuccess(m.status === "DELIVERED" ? "Milestone approved" : "Milestone marked delivered",
+        m.status === "DELIVERED" ? { description: "The seller’s payout for this stage is being processed." } : {});
       await load();
     } catch (err) {
       notifyError(err, "Couldn’t update the milestone. Try again.");
@@ -284,19 +326,27 @@ export default function TransactionDetailPage() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <Info label="Amount" value={amount} mono />
-        <Info label="Category" value={tx.agreement.category} />
-        <Info label="Fee payer" value={tx.agreement.feePayer.toLowerCase()} />
-      </div>
-
-      {tx.fees && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <Info label="Platform fee" value={displayAmount(tx.fees.platformFeeMinor, tx.agreement.currency)} mono />
-          <Info label="Buyer pays" value={displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency)} mono />
-          <Info label="Seller receives" value={displayAmount(tx.fees.sellerPayoutMinor, tx.agreement.currency)} mono />
-        </div>
-      )}
+      {/* One summary card instead of a grid of fee tiles: reads top to bottom
+          as the money flows, and stays short on phones. */}
+      <section aria-label="Payment summary" className="mt-6 rounded-2xl border border-border bg-surface p-5">
+        <dl className="space-y-2.5 text-sm">
+          <SummaryRow label="Amount" value={amount} />
+          {tx.fees && (
+            <>
+              <SummaryRow
+                label={`Platform fee (${FEE_PAYER_LABEL[tx.agreement.feePayer] ?? tx.agreement.feePayer.toLowerCase()})`}
+                value={displayAmount(tx.fees.platformFeeMinor, tx.agreement.currency)}
+                muted
+              />
+              <SummaryRow label="Buyer pays" value={displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency)} />
+              <div className="border-t border-border pt-2.5">
+                <SummaryRow label="Seller receives" value={displayAmount(tx.fees.sellerPayoutMinor, tx.agreement.currency)} strong />
+              </div>
+            </>
+          )}
+        </dl>
+        <p className="mt-3 text-xs text-fg-muted">Category: {tx.agreement.category}</p>
+      </section>
 
       {stateNote(tx.state, tx.viewerRole) && (
         <p role="status" className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5 text-sm text-fg-muted">
@@ -340,8 +390,30 @@ export default function TransactionDetailPage() {
 
       <div className="mt-6 rounded-lg border border-border bg-surface p-5">
         <h2 className="text-sm font-semibold">Description</h2>
-        <p className="mt-2 text-sm text-fg-muted">{tx.agreement.description}</p>
+        <p className="mt-2 text-sm text-fg-muted">{tx.agreement.description || "No description."}</p>
+        {images.length > 0 && (
+          <>
+            <h3 className="mt-4 text-sm font-semibold">Photos</h3>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {images.map((img) => (
+                <button key={img.id} type="button" onClick={() => setZoomed(img)} aria-label={`View ${img.fileName}`}
+                  className="overflow-hidden rounded-lg border border-border transition hover:border-fg">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.dataUrl} alt={img.fileName} className="size-20 object-cover sm:size-24" />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
+
+      {zoomed && (
+        <div role="dialog" aria-modal="true" aria-label={zoomed.fileName} onClick={() => setZoomed(null)}
+          className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={zoomed.dataUrl} alt={zoomed.fileName} className="max-h-full max-w-full rounded-lg" />
+        </div>
+      )}
 
       {requirements.length > 0 && (
         <section className="mt-6 rounded-lg border border-border bg-surface p-5">
@@ -426,7 +498,11 @@ export default function TransactionDetailPage() {
       {tx.agreement.payoutType === "MILESTONES" && tx.agreement.milestones.length > 0 && (
         <section className="mt-8">
           <h2 className="font-display text-xl font-bold">Milestones</h2>
-          <p className="mt-1 text-sm text-fg-muted">The seller marks each stage delivered and the buyer approves it. Milestones track progress: the payment is released in full when the escrow is released.</p>
+          <p className="mt-1 text-sm text-fg-muted">
+            {isSeller
+              ? "Mark each stage delivered. When the buyer approves it, that stage’s payment (minus its share of the fee) is paid to your wallet."
+              : "The seller marks each stage delivered. When you approve a stage, its share of the payment is paid out to the seller."}
+          </p>
           <ol className="mt-4 space-y-3">
             {tx.agreement.milestones.map((m, i) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4">
@@ -435,17 +511,31 @@ export default function TransactionDetailPage() {
                   <p className="text-sm tabular-nums text-fg-muted">{displayAmount(m.amountMinor, tx.agreement.currency)}</p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{m.status === "RELEASED" ? "approved" : m.status.toLowerCase()}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{milestoneLabel[m.status]}</span>
                   {m.status === "PENDING" && isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
-                    <Button size="sm" variant="outline" onClick={() => advanceMilestone(m.id)} disabled={busy}>Mark delivered</Button>
+                    <Button size="sm" variant="outline" onClick={() => advanceMilestone(m)} disabled={busy}>Mark delivered</Button>
                   )}
                   {m.status === "DELIVERED" && !isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
-                    <Button size="sm" onClick={() => advanceMilestone(m.id)} disabled={busy}>Approve</Button>
+                    <Button size="sm" onClick={() => advanceMilestone(m)} disabled={busy}>Approve and pay</Button>
                   )}
                 </div>
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {dispute && (
+        <section className="mt-8 rounded-lg border border-border bg-surface p-5">
+          <h2 className="font-display text-lg font-bold">Dispute evidence</h2>
+          <p className="mt-1 text-sm text-fg-muted">
+            {["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)
+              ? "Photos, chat screenshots and receipts help the dispute team decide. Both sides can see what’s added."
+              : "Files shared during the dispute."}
+          </p>
+          <div className="mt-4">
+            <DisputeEvidence disputeId={dispute.id} canAdd={["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)} />
+          </div>
         </section>
       )}
 
@@ -553,11 +643,11 @@ function ProgressTracker({ state }: { state: string }) {
   );
 }
 
-function Info({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function SummaryRow({ label, value, muted = false, strong = false }: { label: string; value: string; muted?: boolean; strong?: boolean }) {
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <p className="text-sm text-fg-muted">{label}</p>
-      <p className={`mt-1 font-semibold ${mono ? "tabular-nums" : "capitalize"}`}>{value}</p>
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="text-fg-muted">{label}</dt>
+      <dd className={`tabular-nums ${strong ? "font-display text-lg font-bold" : muted ? "text-fg-muted" : "font-semibold"}`}>{value}</dd>
     </div>
   );
 }

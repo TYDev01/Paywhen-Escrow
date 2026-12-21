@@ -15,6 +15,7 @@ import { TransactionsModule } from "./transactions/transactions.module";
 import { MessagesModule } from "./messages/messages.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { MilestonesModule } from "./milestones/milestones.module";
+import { FilesModule } from "./files/files.module";
 import { SupportModule } from "./support/support.module";
 import { AdminModule } from "./admin/admin.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -45,6 +46,7 @@ import { IdempotencyModule } from "./common/idempotency/idempotency.module";
     MessagesModule,
     DisputesModule,
     MilestonesModule,
+    FilesModule,
     SupportModule,
     AdminModule,
     NotificationsModule,

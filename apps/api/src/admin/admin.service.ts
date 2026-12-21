@@ -475,14 +475,15 @@ export class AdminService {
         transaction: {
           select: { reference: true, agreement: { select: { title: true, seller: { select: { displayName: true } } } } },
         },
+        milestone: { select: { title: true } },
       },
     });
     return rows.map((p) => ({
       id: p.id,
       reference: p.transaction.reference,
-      title: p.transaction.agreement.title,
+      title: p.milestone ? `${p.transaction.agreement.title} · ${p.milestone.title}` : p.transaction.agreement.title,
       payee: p.transaction.agreement.seller.displayName,
-      origin: p.idempotencyKey.startsWith("dispute:") ? "DISPUTE" : "RELEASE",
+      origin: p.idempotencyKey.startsWith("dispute:") ? "DISPUTE" : p.milestoneId ? "MILESTONE" : "RELEASE",
       amountMinor: p.amountMinor,
       currency: p.currency,
       status: p.status,

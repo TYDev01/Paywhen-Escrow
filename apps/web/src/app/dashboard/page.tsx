@@ -134,23 +134,24 @@ export default function DashboardPage() {
   return (
     <div className="workspace-content">
       {showKyc && kycBanner && (
-        // Phones: icon + text across the full width, close in the corner, button
-        // full-width below. From `sm` up: one row.
-        <div className="relative mb-5 rounded-xl border border-border bg-surface p-4 sm:flex sm:items-center sm:gap-3">
-          <div className="flex items-start gap-3 pr-8 sm:min-w-0 sm:flex-1 sm:items-center sm:pr-0">
-            <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${kycToneClass[kycBanner.tone]}`}>
-              <WorkspaceIcon name={kycBanner.tone === "info" ? "verify" : "dispute"} className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-display font-semibold leading-snug">{kycBanner.title}</p>
-              <p className="mt-0.5 text-sm text-fg-muted">{kycBanner.body}</p>
-            </div>
+        // Phones: one thin line (title + short link + close). From `sm` up: the
+        // full card with the explanation and a button.
+        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 sm:gap-3 sm:p-4">
+          <span className={`grid size-6 shrink-0 place-items-center rounded-md sm:size-9 sm:rounded-lg ${kycToneClass[kycBanner.tone]}`}>
+            <WorkspaceIcon name={kycBanner.tone === "info" ? "verify" : "dispute"} className="size-3.5 sm:size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold leading-snug sm:font-display sm:text-base">{kycBanner.title}</p>
+            <p className="mt-0.5 hidden text-sm text-fg-muted sm:block">{kycBanner.body}</p>
           </div>
-          <Button asChild size="sm" className="mt-3 w-full sm:mt-0 sm:w-auto">
+          <Link href="/dashboard/kyc" className="shrink-0 text-sm font-semibold underline underline-offset-2 sm:hidden">
+            {kycBanner.cta.split(" ")[0]}
+          </Link>
+          <Button asChild size="sm" className="hidden sm:inline-flex">
             <Link href="/dashboard/kyc">{kycBanner.cta}</Link>
           </Button>
           <button type="button" aria-label="Dismiss" onClick={dismissKyc}
-            className="absolute right-2 top-2 grid size-8 place-items-center rounded-md text-fg-muted hover:bg-surface-muted sm:static">
+            className="grid size-7 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-surface-muted sm:size-8">
             <WorkspaceIcon name="close" className="size-4" />
           </button>
         </div>

@@ -15,7 +15,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { LedgerService } from "../ledger/ledger.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { holdCode, revenueCode, walletCode } from "../common/accounts";
-import { feesForAgreement } from "../common/escrow-fees";
+import { feesForAgreement, finalStageShare, stageShare } from "../common/escrow-fees";
 import { lockTransaction, moveState, type Hop } from "../common/tx-state";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
@@ -24,6 +24,10 @@ type LockedTx = Awaited<ReturnType<typeof lockTransaction>>;
 const PRE_FUNDING_STATES = ["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT"];
 const FUNDED_UNSHIPPED_STATES = ["FUNDED", "IN_PROGRESS"];
 const OPEN_DISPUTE_STATES = ["OPEN", "IN_REVIEW", "APPEALED"] as const;
+// States in which individual milestones can be approved and paid out.
+const STAGE_PAYOUT_STATES = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
+// The happy path to COMPLETED, used when the last milestone payout settles.
+const COMPLETION_PATH = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION", "RELEASE_PENDING", "RELEASE_PROCESSING", "COMPLETED"] as const;
 
 export type DisputeResolution = "FULL_BUYER_REFUND" | "FULL_SELLER_PAYOUT";
 
@@ -34,6 +38,14 @@ export type DisputeResolution = "FULL_BUYER_REFUND" | "FULL_SELLER_PAYOUT";
  *     -> Payout/Refund row PENDING + transaction RELEASE_PENDING / REFUND_PENDING
  *   approval by an independent administrator
  *     -> balanced ledger entry (hold -> wallet [+ platform fee]) + COMPLETED / REFUNDED
+ *
+ * Milestone escrows can also pay out stage by stage: the buyer approves a
+ * delivered milestone -> a Payout row for that stage's share (milestoneId +
+ * feeMinor) while the escrow stays active -> admin approval moves that share
+ * (hold -> wallet + fee). When the last stage settles and the hold is empty the
+ * escrow completes. Any whole-escrow outcome (release, refund, dispute
+ * decision) first cancels stage payouts still awaiting approval and then
+ * settles only what remains in the hold.
  *
  * All steps lock the transaction row first, so concurrent requests serialize.
  */
@@ -73,6 +85,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       }
       hops.push({ to: "RELEASE_PENDING", actorId: user.id, reason: "Buyer released the payment" });
       await moveState(db, tx, hops);
+      await this.cancelPendingStagePayouts(db, tx.id);
       await this.createPayout(db, tx, `release:${tx.id}`);
       await db.auditLog.create({
         data: { actorId: user.id, entityType: "Transaction", entityId: tx.id, action: "escrow.release_requested" },
@@ -125,6 +138,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         await moveState(db, tx, [
           { to: "REFUND_PENDING", actorId: user.id, reason: "Seller cancelled; buyer to be refunded" },
         ]);
+        await this.cancelPendingStagePayouts(db, tx.id);
         await this.createRefund(db, tx, `refund:${tx.id}`, "Seller cancelled the escrow");
         await db.auditLog.create({
           data: { actorId: user.id, entityType: "Transaction", entityId: tx.id, action: "escrow.cancel_refund_requested" },
@@ -166,8 +180,9 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         throw new ForbiddenException("You can’t decide a dispute on your own transaction.");
       }
 
-      const fees = feesForAgreement(tx.agreement);
       const toSeller = outcome === "FULL_SELLER_PAYOUT";
+      // Stage payouts that were awaiting approval are folded into the decision.
+      await this.cancelPendingStagePayouts(db, tx.id);
       const held = await this.ledger.balanceFor(holdCode(tx.id), db);
       await db.disputeDecision.create({
         data: {
@@ -175,7 +190,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
           decidedById: actor.id,
           outcome,
           rationale,
-          sellerPayoutMinor: toSeller ? minBig(fees.sellerPayout.amount, held) : 0n,
+          sellerPayoutMinor: toSeller ? await this.remainingSellerPayout(db, tx, held) : 0n,
           buyerRefundMinor: toSeller ? 0n : held,
         },
       });
@@ -184,7 +199,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         data: {
           disputeId,
           authorId: actor.id,
-          body: `Decision: ${toSeller ? "payment released to the seller" : "full refund to the buyer"}. ${rationale}`,
+          body: `Decision: ${toSeller ? "payment released to the seller" : "refund of the held payment to the buyer"}. ${rationale}`,
         },
       });
 
@@ -225,6 +240,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       const tx = await lockTransaction(db, found.transactionId);
       const payout = await db.payout.findUniqueOrThrow({ where: { id: payoutId } });
       if (payout.status !== "PENDING") throw new BadRequestException("Only pending payouts can be approved.");
+      if (payout.milestoneId) return this.approveStagePayout(db, tx, payout, approver);
       if (tx.state !== "RELEASE_PENDING") {
         throw new ConflictException(`The transaction is not awaiting release (status: ${label(tx.state)}).`);
       }
@@ -263,7 +279,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         { to: "COMPLETED", system: true, reason: "Payout settled to the seller’s wallet" },
       ]);
       await db.milestone.updateMany({
-        where: { agreementId: tx.agreementId, status: { in: ["PENDING", "DELIVERED"] } },
+        where: { agreementId: tx.agreementId, status: { in: ["PENDING", "DELIVERED", "APPROVED"] } },
         data: { status: "RELEASED" },
       });
       await db.auditLog.create({
@@ -335,7 +351,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         { to: "REFUNDED", system: true, reason: "Refund settled to the buyer’s wallet" },
       ]);
       await db.milestone.updateMany({
-        where: { agreementId: tx.agreementId, status: { in: ["PENDING", "DELIVERED"] } },
+        where: { agreementId: tx.agreementId, status: { in: ["PENDING", "DELIVERED", "APPROVED"] } },
         data: { status: "CANCELLED" },
       });
       await db.auditLog.create({
@@ -366,7 +382,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
 
   private async createPayout(db: Prisma.TransactionClient, tx: LockedTx, idempotencyKey: string) {
     const held = await this.ledger.balanceFor(holdCode(tx.id), db);
-    const amountMinor = minBig(feesForAgreement(tx.agreement).sellerPayout.amount, held);
+    const amountMinor = await this.remainingSellerPayout(db, tx, held);
     if (amountMinor <= 0n) throw new ConflictException("There are no held funds to release.");
     return db.payout.create({
       data: { transactionId: tx.id, provider: "wallet", amountMinor, currency: tx.agreement.currency, idempotencyKey },
@@ -379,6 +395,171 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
     return db.refund.create({
       data: { transactionId: tx.id, provider: "wallet", amountMinor: held, currency: tx.agreement.currency, idempotencyKey, reason },
     });
+  }
+
+  /** The seller's net payout not yet paid out by earlier stage payouts, capped by the hold. */
+  private async remainingSellerPayout(db: Prisma.TransactionClient, tx: LockedTx, held: bigint) {
+    const paid = await db.payout.aggregate({
+      where: { transactionId: tx.id, status: "PAID" },
+      _sum: { amountMinor: true },
+    });
+    const remaining = feesForAgreement(tx.agreement).sellerPayout.amount - (paid._sum.amountMinor ?? 0n);
+    return minBig(remaining > 0n ? remaining : 0n, held);
+  }
+
+  /**
+   * Stage payouts still awaiting approval are superseded by a whole-escrow
+   * outcome; their money stays in the hold and is settled by that outcome.
+   */
+  private async cancelPendingStagePayouts(db: Prisma.TransactionClient, transactionId: string) {
+    await db.payout.updateMany({
+      where: { transactionId, status: "PENDING", milestoneId: { not: null } },
+      data: { status: "CANCELLED" },
+    });
+  }
+
+  // ------------------------------------------------------- per-stage payouts
+
+  /**
+   * Buyer approved a delivered milestone: queue the payout of that stage's
+   * share for admin approval. Call while holding the transaction lock.
+   */
+  async requestStagePayout(
+    db: Prisma.TransactionClient,
+    tx: LockedTx,
+    milestone: { id: string; title: string; amountMinor: bigint },
+  ) {
+    if (!STAGE_PAYOUT_STATES.includes(tx.state)) {
+      throw new ConflictException("Milestones can be paid out only while the escrow is paid and in progress.");
+    }
+    const [held, others, pending, paid] = await Promise.all([
+      this.ledger.balanceFor(holdCode(tx.id), db),
+      db.milestone.findMany({
+        where: { agreementId: tx.agreementId, id: { not: milestone.id }, status: { not: "CANCELLED" } },
+        select: { status: true },
+      }),
+      db.payout.findMany({
+        where: { transactionId: tx.id, status: "PENDING", milestoneId: { not: null } },
+        select: { amountMinor: true, feeMinor: true },
+      }),
+      db.payout.aggregate({ where: { transactionId: tx.id, status: "PAID" }, _sum: { amountMinor: true } }),
+    ]);
+    const committed = pending.reduce((a, p) => a + p.amountMinor + (p.feeMinor ?? 0n), 0n);
+    const pendingNet = pending.reduce((a, p) => a + p.amountMinor, 0n);
+    const isLast = others.every((m) => m.status === "APPROVED" || m.status === "RELEASED");
+
+    const share = isLast
+      ? finalStageShare(tx.agreement, {
+          holdMinor: held,
+          holdCommittedMinor: committed,
+          sellerPaidOrPendingMinor: (paid._sum.amountMinor ?? 0n) + pendingNet,
+        })
+      : stageShare(tx.agreement, milestone.amountMinor);
+    if (share.payoutMinor <= 0n || share.feeMinor < 0n || share.holdMinor > held - committed) {
+      throw new ConflictException("The held balance doesn’t cover this milestone. Contact support.");
+    }
+
+    const payout = await db.payout.create({
+      data: {
+        transactionId: tx.id,
+        milestoneId: milestone.id,
+        provider: "wallet",
+        amountMinor: share.payoutMinor,
+        feeMinor: share.feeMinor,
+        currency: tx.agreement.currency,
+        idempotencyKey: `milestone:${milestone.id}`,
+      },
+    });
+    const amountLabel = formatMoney(money(share.payoutMinor, tx.agreement.currency as CurrencyCode));
+    await this.notifications.notify(tx.agreement.sellerId, {
+      type: "milestone.approved",
+      title: "Milestone approved",
+      body: `The buyer approved "${milestone.title}" on "${tx.agreement.title}". ${amountLabel} is being processed and will reach your wallet shortly.`,
+      data: { transactionId: tx.id, milestoneId: milestone.id },
+    }, db);
+    return payout;
+  }
+
+  /** Approve one stage's payout; completes the escrow when it was the last one. */
+  private async approveStagePayout(
+    db: Prisma.TransactionClient,
+    tx: LockedTx,
+    payout: { id: string; amountMinor: bigint; feeMinor: bigint | null; milestoneId: string | null; idempotencyKey: string },
+    approver: AuthUser,
+  ) {
+    if (!STAGE_PAYOUT_STATES.includes(tx.state)) {
+      throw new ConflictException(
+        tx.state === "DISPUTED"
+          ? "This escrow is in dispute. Stage payouts wait for the dispute decision."
+          : `Stage payouts can’t be approved now (status: ${label(tx.state)}).`,
+      );
+    }
+    await this.assertIndependentApprover(db, tx, approver.id, payout.idempotencyKey);
+
+    const fee = payout.feeMinor ?? 0n;
+    const debit = payout.amountMinor + fee;
+    const held = await this.ledger.balanceFor(holdCode(tx.id), db);
+    if (payout.amountMinor <= 0n || held < debit) {
+      throw new ConflictException("The held balance doesn’t cover this payout. Check the ledger before approving.");
+    }
+    const currency = tx.agreement.currency;
+    const postings: Parameters<LedgerService["postEntry"]>[0]["postings"] = [
+      { accountCode: holdCode(tx.id), accountType: "LIABILITY", direction: "DEBIT", amountMinor: debit, currency },
+      { accountCode: walletCode(tx.agreement.sellerId), accountType: "LIABILITY", direction: "CREDIT", amountMinor: payout.amountMinor, currency },
+    ];
+    if (fee > 0n) {
+      postings.push({ accountCode: revenueCode(currency), accountType: "REVENUE", direction: "CREDIT", amountMinor: fee, currency });
+    }
+    const entryId = await this.ledger.postEntry(
+      { reference: tx.reference, idempotencyKey: `payout:${payout.id}`, transactionId: tx.id, postings, nonNegative: [holdCode(tx.id)] },
+      db,
+    );
+    await db.payout.update({
+      where: { id: payout.id },
+      data: { status: "PAID", approvedById: approver.id, providerRef: `ledger:${entryId}` },
+    });
+    const milestone = await db.milestone.update({
+      where: { id: payout.milestoneId! },
+      data: { status: "RELEASED" },
+      select: { title: true },
+    });
+    await db.auditLog.create({
+      data: {
+        actorId: approver.id, entityType: "Payout", entityId: payout.id, action: "admin.payout.approve",
+        metadata: { transactionId: tx.id, milestoneId: payout.milestoneId, amountMinor: payout.amountMinor.toString(), feeMinor: fee.toString() },
+      },
+    });
+
+    const amountLabel = formatMoney(money(payout.amountMinor, currency as CurrencyCode));
+    await this.notifications.notify(tx.agreement.sellerId, {
+      type: "payout.paid",
+      title: "Milestone paid",
+      body: `${amountLabel} for "${milestone.title}" on "${tx.agreement.title}" was added to your wallet.`,
+      data: { transactionId: tx.id },
+    }, db);
+
+    // Last stage: nothing left in the hold and no open stages -> complete.
+    const open = await db.milestone.count({
+      where: { agreementId: tx.agreementId, status: { notIn: ["RELEASED", "CANCELLED"] } },
+    });
+    let state = tx.state;
+    if (open === 0 && held - debit === 0n) {
+      const from = COMPLETION_PATH.indexOf(tx.state as (typeof COMPLETION_PATH)[number]);
+      const hops: Hop[] = COMPLETION_PATH.slice(from + 1).map((to) => ({
+        to, system: true, reason: "All milestones delivered, approved and paid",
+      }));
+      state = await moveState(db, tx, hops);
+      await db.delivery.updateMany({ where: { transactionId: tx.id, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
+      if (tx.agreement.buyerId) {
+        await this.notifications.notify(tx.agreement.buyerId, {
+          type: "escrow.completed",
+          title: "Escrow completed",
+          body: `"${tx.agreement.title}" is complete. Every milestone has been paid.`,
+          data: { transactionId: tx.id },
+        }, db);
+      }
+    }
+    return { id: payout.id, status: "PAID", transactionState: state };
   }
 
   /**
@@ -452,6 +633,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
           await moveState(db, tx, [
             { to: "RELEASE_PENDING", system: true, reason: "Inspection period ended without a dispute" },
           ]);
+          await this.cancelPendingStagePayouts(db, tx.id);
           await this.createPayout(db, tx, `release:${tx.id}`);
           await db.auditLog.create({
             data: { entityType: "Transaction", entityId: tx.id, action: "escrow.auto_release_requested" },

@@ -8,8 +8,9 @@ const TONES: Record<string, string> = {
   DELIVERED: "bg-primary/15 text-primary",
   INSPECTION: "bg-primary/15 text-primary",
   DISPUTED: "bg-danger/15 text-danger",
-  RELEASE_PENDING: "bg-emerald-100 text-emerald-900",
-  RELEASE_PROCESSING: "bg-emerald-100 text-emerald-900",
+  // Pending states are amber; green is reserved for COMPLETED.
+  RELEASE_PENDING: "bg-amber-100 text-amber-900",
+  RELEASE_PROCESSING: "bg-amber-100 text-amber-900",
   COMPLETED: "bg-emerald-100 text-emerald-900",
   REFUND_PENDING: "bg-amber-100 text-amber-900",
   REFUND_PROCESSING: "bg-amber-100 text-amber-900",

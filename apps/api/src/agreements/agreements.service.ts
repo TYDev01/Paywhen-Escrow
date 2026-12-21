@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import {
   moneyFromDecimalString,
   computeFees,
+  PLATFORM_FEE_BPS,
   serializeMoney,
   formatMoney,
   money,
@@ -28,8 +29,8 @@ import { latestVerification, verificationStatus } from "../users/verification.se
 import type { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
-// Platform fee schedule. In production this is config/policy-driven.
-const PLATFORM_FEE_BPS = 100; // 1%
+// Platform fee schedule. The rate (PLATFORM_FEE_BPS) lives in @escrow/core so
+// the API, landing page and new-deal form always agree.
 const PLATFORM_FEE_FIXED_MINOR = 0n;
 
 // Invitation emails go to arbitrary addresses, so they are capped.

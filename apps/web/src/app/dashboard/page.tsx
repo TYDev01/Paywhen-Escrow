@@ -45,7 +45,14 @@ const KYC_BANNER: Record<string, { title: string; body: string; cta: string; ton
 };
 KYC_BANNER.IN_REVIEW = KYC_BANNER.PENDING;
 
-const HOLDING = new Set(["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION", "RELEASE_PENDING", "RELEASE_PROCESSING"]);
+// Paid, seller still delivering / buyer still inspecting.
+const HOLDING = new Set(["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"]);
+// Buyer confirmed; payout to the seller is awaiting approval or in flight.
+const RELEASING = new Set(["RELEASE_PENDING", "RELEASE_PROCESSING"]);
+// Everything whose money is still in escrow (drives "Held in escrow" + "Active").
+const IN_ESCROW = new Set([...HOLDING, ...RELEASING, "DISPUTED"]);
+// Deals where money actually moved: in escrow or settled to the seller.
+const PAID = new Set([...IN_ESCROW, "COMPLETED"]);
 const AWAITING = new Set(["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT", "PAYMENT_PROCESSING"]);
 
 function dominantCurrency(records: TransactionSummary[]): string {
@@ -57,16 +64,23 @@ function dominantCurrency(records: TransactionSummary[]): string {
 
 const STAT_TILES: { key: string; label: string; hint: string; icon: WorkspaceIconName; chip: string }[] = [
   { key: "holding", label: "Holding funds", hint: "Paid, awaiting delivery", icon: "open", chip: "bg-surface-muted text-fg-muted" },
+  { key: "releasing", label: "Release pending", hint: "Buyer confirmed, payout processing", icon: "send", chip: "bg-amber-100 text-amber-900" },
   { key: "disputed", label: "Disputed", hint: "Needs your response", icon: "dispute", chip: "bg-warning text-white" },
   { key: "awaiting", label: "Awaiting payment", hint: "Link sent, unpaid", icon: "arrow", chip: "bg-surface-muted text-fg-muted" },
   { key: "completed", label: "Completed", hint: "Settled to your wallet", icon: "check", chip: "bg-success text-white" },
 ];
 
-const QUICK_ACTIONS: { label: string; hint: string; icon: WorkspaceIconName; box: string; href?: string; soon?: boolean }[] = [
-  { label: "Make payment", hint: "Pay with a seller’s payment ID", icon: "card", box: "bg-primary", href: "/dashboard/buy" },
-  { label: "Transfer", hint: "Send to a bank or wallet", icon: "send", box: "bg-violet-600", soon: true },
-  { label: "Wallet whitelist", hint: "Addresses that skip extra checks", icon: "verify", box: "bg-emerald-600", soon: true },
+// Brand palette only: the live action is yellow, the rest are black.
+const QUICK_ACTIONS: { label: string; hint: string; icon: WorkspaceIconName; tone: "yellow" | "black"; href?: string; soon?: boolean }[] = [
+  { label: "Make payment", hint: "Pay with a seller’s payment ID", icon: "card", tone: "yellow", href: "/dashboard/buy" },
+  { label: "Transfer", hint: "Send to a bank or wallet", icon: "send", tone: "black", soon: true },
+  { label: "Wallet whitelist", hint: "Addresses that skip extra checks", icon: "verify", tone: "black", soon: true },
 ];
+
+const QUICK_TONE = {
+  yellow: { box: "bg-primary text-black", chip: "bg-black/10", hint: "text-black/70", soon: "bg-black/10 text-black" },
+  black: { box: "bg-[#1d1d1f] text-white", chip: "bg-white/15", hint: "text-white/70", soon: "bg-white/20 text-white" },
+};
 
 export default function DashboardPage() {
   const account = useWorkspaceAccount();
@@ -91,16 +105,19 @@ export default function DashboardPage() {
   const currency = dominantCurrency(records);
   const counts = {
     holding: records.filter((r) => HOLDING.has(r.state)).length,
+    releasing: records.filter((r) => RELEASING.has(r.state)).length,
     disputed: records.filter((r) => r.state === "DISPUTED").length,
     awaiting: records.filter((r) => AWAITING.has(r.state)).length,
     completed: records.filter((r) => r.state === "COMPLETED").length,
   };
   const heldMinor = records
-    .filter((r) => HOLDING.has(r.state) && r.currency === currency)
+    .filter((r) => IN_ESCROW.has(r.state) && r.currency === currency)
     .reduce((acc, r) => acc + BigInt(r.amountMinor), 0n);
   const held = displayAmount(heldMinor.toString(), currency);
   const available = fmtNaira(wallet?.balanceMinor ?? "0");
 
+  const active = records.filter((r) => IN_ESCROW.has(r.state)).length;
+  const actions = counts.disputed + counts.awaiting;
   const mask = (value: string) => (hideBalance ? "••••••" : value);
 
   function dismissKyc() {
@@ -176,11 +193,11 @@ export default function DashboardPage() {
             </div>
             <div>
               <div className="text-white/60">Active</div>
-              <div className="mt-1 font-display text-lg font-semibold">{data.status === "ready" ? `${counts.holding} deals` : "—"}</div>
+              <div className="mt-1 font-display text-lg font-semibold">{data.status === "ready" ? `${active} ${plural(active, "deal")}` : "—"}</div>
             </div>
             <div>
               <div className="text-white/60">Awaiting you</div>
-              <div className="mt-1 font-display text-lg font-semibold text-primary">{data.status === "ready" ? `${counts.disputed + counts.awaiting} action${counts.disputed + counts.awaiting === 1 ? "" : "s"}` : "—"}</div>
+              <div className="mt-1 font-display text-lg font-semibold text-primary">{data.status === "ready" ? `${actions} ${plural(actions, "action")}` : "—"}</div>
             </div>
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -219,7 +236,7 @@ export default function DashboardPage() {
         <h2 className="font-display text-lg font-bold">Your escrows</h2>
         <Link href="/dashboard/transactions" className="workspace-text-link">Manage</Link>
       </div>
-      <dl className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {STAT_TILES.map((t) => (
           <div key={t.key} className="workspace-panel workspace-metric">
             <div>
@@ -236,19 +253,20 @@ export default function DashboardPage() {
       <h2 className="mt-7 font-display text-lg font-bold">Quick actions</h2>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         {QUICK_ACTIONS.map((a) => {
+          const tone = QUICK_TONE[a.tone];
           const body = (
             <>
-              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-white/15 text-white"><WorkspaceIcon name={a.icon} className="size-5" /></span>
+              <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone.chip}`}><WorkspaceIcon name={a.icon} className="size-5" /></span>
               <span className="min-w-0">
                 <span className="flex items-center gap-2 font-display font-semibold">
                   {a.label}
-                  {a.soon && <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">Soon</span>}
+                  {a.soon && <span className={`rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold ${tone.soon}`}>Soon</span>}
                 </span>
-                <span className="block text-sm text-white/80">{a.hint}</span>
+                <span className={`block text-sm ${tone.hint}`}>{a.hint}</span>
               </span>
             </>
           );
-          const cls = `flex items-center gap-3 rounded-xl p-4 text-left text-white ${a.box}`;
+          const cls = `flex items-center gap-3 rounded-xl p-4 text-left ${tone.box}`;
           return a.href ? (
             <Link key={a.label} href={a.href} className={`${cls} transition-all hover:brightness-105`}>{body}</Link>
           ) : (
@@ -272,6 +290,10 @@ export default function DashboardPage() {
   );
 }
 
+function plural(n: number, word: string) {
+  return n === 1 ? word : `${word}s`;
+}
+
 // ------- Report (sales vs purchases) -------
 
 type ReportMode = "year" | "6m" | "table";
@@ -291,7 +313,7 @@ function buildReport(records: TransactionSummary[], currency: string, mode: Repo
   }
   const index = new Map(months.map((m) => [m.key, m]));
   for (const r of records) {
-    if (r.currency !== currency) continue;
+    if (r.currency !== currency || !PAID.has(r.state)) continue;
     const d = new Date(r.updatedAt);
     const bucket = index.get(`${d.getFullYear()}-${d.getMonth()}`);
     if (!bucket) continue;
@@ -306,6 +328,7 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
   const [mode, setMode] = useState<ReportMode>("year");
   const data = useMemo(() => buildReport(records, currency, mode === "table" ? "year" : mode), [records, currency, mode]);
   const max = Math.max(1, ...data.map((m) => Math.max(m.sales, m.purchases)));
+  const empty = data.every((m) => m.sales === 0 && m.purchases === 0);
   const fmt = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
 
   return (
@@ -314,7 +337,7 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2>Report</h2>
-            <p>What you sold and what you bought, month by month.</p>
+            <p>Paid deals (in escrow or completed) you sold and bought, by month of last activity. Unpaid, cancelled and refunded deals aren’t counted.</p>
           </div>
           <div className="flex gap-1 rounded-md bg-surface-muted p-1 text-sm">
             {([["year", "This year"], ["6m", "Last 6 months"], ["table", "Table"]] as const).map(([m, label]) => (
@@ -328,10 +351,16 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
 
         <div className="mt-3 flex items-center gap-4 text-xs text-fg-muted">
           <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-primary" /> Sales</span>
-          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-success" /> Purchases</span>
+          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-fg" /> Purchases</span>
         </div>
 
-        {mode === "table" ? (
+        {empty ? (
+          <div className="mt-5 grid place-items-center rounded-lg border border-dashed border-border px-4 text-center text-sm text-fg-muted" style={{ height: "180px" }}>
+            {records.length === 0
+              ? "No activity yet. Your sales and purchases will show here."
+              : "No paid deals in this period. Deals appear here once they’re paid into escrow."}
+          </div>
+        ) : mode === "table" ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-fg-muted"><th className="py-2 font-medium">Month</th><th className="py-2 text-right font-medium">Sales</th><th className="py-2 text-right font-medium">Purchases</th></tr></thead>
@@ -351,10 +380,12 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
           // bars and gaps are slimmer and months show as a single letter.
           <div className="mt-5 flex items-end gap-1 sm:gap-2" style={{ height: "180px" }} role="img" aria-label="Sales and purchases by month">
             {data.map((m) => (
-              <div key={m.key} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <div className="flex h-full w-full items-end justify-center gap-0.5 sm:gap-1">
+              // h-full: the row aligns items to the end, so without an explicit
+              // height the column collapses and the % bar heights resolve to 0.
+              <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1">
+                <div className="flex min-h-0 w-full flex-1 items-end justify-center gap-0.5 sm:gap-1">
                   <span className="w-1.5 rounded-t bg-primary sm:w-2.5" style={{ height: `${(m.sales / max) * 100}%` }} title={`Sales ${fmt.format(m.sales)}`} />
-                  <span className="w-1.5 rounded-t bg-success sm:w-2.5" style={{ height: `${(m.purchases / max) * 100}%` }} title={`Purchases ${fmt.format(m.purchases)}`} />
+                  <span className="w-1.5 rounded-t bg-fg sm:w-2.5" style={{ height: `${(m.purchases / max) * 100}%` }} title={`Purchases ${fmt.format(m.purchases)}`} />
                 </div>
                 <span className="text-[0.65rem] text-fg-muted" title={m.label}>
                   <span className="sm:hidden">{m.label.charAt(0)}</span>
@@ -364,7 +395,6 @@ function ReportCard({ records, currency }: { records: TransactionSummary[]; curr
             ))}
           </div>
         )}
-        {records.length === 0 && <p className="mt-3 text-center text-sm text-fg-muted">No activity yet — your sales and purchases will show here.</p>}
       </div>
     </section>
   );

@@ -10,10 +10,11 @@ import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Input, Field } from "@/components/ui/input";
 import { Container } from "@/components/ui/container";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { PLATFORM_FEE_BPS } from "@escrow/core";
 
 // Fee shown here is an estimate for the summary card; the exact fee is
 // calculated and recorded on the agreement server-side.
-const FEE_PCT = 2;
+const FEE_PCT = PLATFORM_FEE_BPS / 100;
 
 const CURRENCIES = ["NGN", "USD", "EUR", "GBP", "JPY"] as const;
 const SYMBOL: Record<string, string> = { NGN: "₦", USD: "$", EUR: "€", GBP: "£", JPY: "¥" };

@@ -86,13 +86,26 @@ const PRE_FUNDING_STATES = ["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITIN
 // Plain-language status for states where the next step is someone else's.
 const STATE_NOTES: Record<string, string> = {
   DISPUTED: "A dispute is open. Payment is on hold until the dispute team decides.",
-  RELEASE_PENDING: "Payment has been released and is awaiting final approval before it reaches the seller’s wallet.",
   REFUND_PENDING: "A refund to the buyer is awaiting final approval.",
   COMPLETED: "This escrow is complete. The seller has been paid.",
   REFUNDED: "This escrow was refunded to the buyer.",
   CANCELLED: "This escrow was cancelled before payment.",
   EXPIRED: "This escrow expired because it wasn’t paid in time.",
 };
+
+// Release notes depend on who is looking: the seller cares about their payout,
+// the buyer about what happens to the money they confirmed.
+const RELEASE_NOTES: Record<"BUYER" | "SELLER", string> = {
+  SELLER: "Buyer confirmed. Your payout is being processed and will reach your wallet shortly.",
+  BUYER: "You confirmed delivery. The seller’s payout is being processed.",
+};
+
+function stateNote(state: string, role: "BUYER" | "SELLER" | undefined): string | undefined {
+  if (state === "RELEASE_PENDING" || state === "RELEASE_PROCESSING") {
+    return role ? RELEASE_NOTES[role] : "The buyer confirmed. The seller’s payout is being processed.";
+  }
+  return STATE_NOTES[state];
+}
 
 const MILESTONE_ACTIVE = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
 
@@ -285,9 +298,9 @@ export default function TransactionDetailPage() {
         </div>
       )}
 
-      {STATE_NOTES[tx.state] && (
+      {stateNote(tx.state, tx.viewerRole) && (
         <p role="status" className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5 text-sm text-fg-muted">
-          {STATE_NOTES[tx.state]}
+          {stateNote(tx.state, tx.viewerRole)}
         </p>
       )}
 

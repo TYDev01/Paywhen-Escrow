@@ -50,7 +50,7 @@ export default function LoginPage() {
   return (
     <PwysAuthShell title="Welcome back" description="Log in to manage your transactions.">
 
-      <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
         <PwysField label="Email" htmlFor="email" error={errors.email?.message}>
           <PwysInput id="email" type="email" autoComplete="email" {...register("email")} />
         </PwysField>

@@ -68,7 +68,7 @@ export default function ChangePasswordPage() {
       </header>
       <section className="workspace-panel max-w-xl" aria-labelledby="password-form-title">
         <div className="workspace-panel-heading"><h2 id="password-form-title">Password details</h2></div>
-        <form noValidate onSubmit={handleSubmit(change)} className="workspace-settings-form">
+        <form method="post" noValidate onSubmit={handleSubmit(change)} className="workspace-settings-form">
           {fields.map(({ name, label, autoComplete, hint }) => {
             const error = errors[name]?.message;
             const description = [hint && `${name}-description`, error && `${name}-error`].filter(Boolean).join(" ");

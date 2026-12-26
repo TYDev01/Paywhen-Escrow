@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
+import { afterVerify, rememberAfterVerify } from "@/lib/after-verify";
 import { getAccessToken } from "@/lib/auth-store";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -10,6 +11,8 @@ import { notifyError, notifySuccess } from "@/lib/notify";
 export default function VerifyEmailPage() {
   const [state, setState] = React.useState<"working" | "done" | "error">("working");
   const [signedIn, setSignedIn] = React.useState(false);
+  // Where they were heading when they signed up, e.g. a payment link.
+  const [next, setNext] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setSignedIn(Boolean(getAccessToken()));
@@ -21,6 +24,8 @@ export default function VerifyEmailPage() {
     }
     apiFetch("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) })
       .then(() => {
+        setNext(afterVerify());
+        rememberAfterVerify(null);
         setState("done");
         notifySuccess("Email confirmed", { id: "verify-email" });
       })
@@ -47,8 +52,11 @@ export default function VerifyEmailPage() {
       <div className="pwys-auth-status">
         {state === "working" && <p role="status" className="pwys-auth-status-note">Checking your link…</p>}
         {state === "done" && (
-          <Link href={signedIn ? "/dashboard" : "/login"} className="pwys-btn pwys-btn-block">
-            {signedIn ? "Go to your dashboard" : "Log in"}
+          <Link
+            href={signedIn ? (next ?? "/dashboard") : next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
+            className="pwys-btn pwys-btn-block"
+          >
+            {signedIn ? (next ? "Continue" : "Go to your dashboard") : "Log in"}
           </Link>
         )}
         {state === "error" && (

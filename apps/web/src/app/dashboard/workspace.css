@@ -492,68 +492,6 @@
   background: rgb(var(--surface));
 }
 
-/* Create-escrow promo card with animated SVG line art. */
-.dashboard-create-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 100%;
-  padding: 1.5rem;
-  border-radius: 1.5rem;
-  color: #fff;
-  background: linear-gradient(135deg, #1d1d1f 0%, #000 100%);
-}
-
-.dashboard-create-art {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  color: #fff;
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.dashboard-create-art path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-dasharray: 240;
-  stroke-dashoffset: 240;
-  animation: dca-draw 7s ease-in-out infinite;
-}
-.dashboard-create-art path:nth-of-type(2) { animation-delay: 1.4s; }
-.dashboard-create-art path:nth-of-type(3) { animation-delay: 2.8s; }
-
-.dashboard-create-art circle {
-  fill: currentColor;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: dca-pulse 3.2s ease-in-out infinite;
-}
-.dashboard-create-art circle:nth-of-type(2) { animation-delay: 1s; }
-.dashboard-create-art circle:nth-of-type(3) { animation-delay: 2s; }
-
-@keyframes dca-draw {
-  0% { stroke-dashoffset: 240; opacity: 0; }
-  20% { opacity: 0.9; }
-  60% { stroke-dashoffset: 0; opacity: 0.9; }
-  100% { stroke-dashoffset: -240; opacity: 0; }
-}
-@keyframes dca-pulse {
-  0%, 100% { transform: scale(1); opacity: 0.4; }
-  50% { transform: scale(1.7); opacity: 0.9; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-create-art path { animation: none; stroke-dashoffset: 0; opacity: 0.5; }
-  .dashboard-create-art circle { animation: none; }
-}
-
 /* Padded body for form/content panels (the panel itself has no padding). */
 .workspace-panel-body {
   padding: 1.2rem 1.3rem 1.4rem;

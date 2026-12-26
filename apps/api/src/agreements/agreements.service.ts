@@ -655,7 +655,7 @@ export class AgreementsService {
           { label: "Payment ID", value: tx.reference },
         ],
         button: {
-          label: toBuyer ? (inviteeId ? "Log in and pay" : "Create an account and pay") : "Review the deal",
+          label: toBuyer ? "Proceed" : "Review the deal",
           url: link,
         },
         footnote: toBuyer

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import {
@@ -24,7 +25,11 @@ export default function WalletPage() {
   const pending = wallet?.deposits.filter((d) => d.status === "PENDING") ?? [];
 
   async function cancelDeposit(id: string, reference: string) {
-    if (!window.confirm(`Cancel ${reference}? Only do this if you didn’t send the money.`)) return;
+    if (!(await confirmAction({
+      title: "Cancel this transfer notice?",
+      body: `${reference}: only do this if you didn’t send the money.`,
+      danger: true,
+    }))) return;
     setCancelling(id);
     try {
       setWallet(await authedFetch<Wallet>(`/wallet/deposits/${id}/cancel`, { method: "POST" }));

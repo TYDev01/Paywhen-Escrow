@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction } from "@/lib/confirm";
 import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { displayAmount } from "@/components/dashboard/transactions";
@@ -50,6 +51,10 @@ export default function DealPage() {
   const next = encodeURIComponent(`/deal/${reference}`);
 
   async function accept() {
+    if (!(await confirmAction({
+      title: "Accept this deal?",
+      body: "You agree to deliver what’s described here, on these terms. The buyer is told they can pay.",
+    }))) return;
     setAccepting(true);
     setError(null);
     try {

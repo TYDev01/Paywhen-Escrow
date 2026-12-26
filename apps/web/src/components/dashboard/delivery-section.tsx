@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -192,6 +193,10 @@ function SubmitForm({
 function ConfirmReceipt({ transactionId, onDone }: { transactionId: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   async function confirm() {
+    if (!(await confirmAction({
+      title: "Have you received this item?",
+      body: "This starts your inspection period. If you don’t report a problem before it ends, the seller is paid.",
+    }))) return;
     setBusy(true);
     try {
       await authedFetch(`/transactions/${transactionId}/delivery/confirm`, { method: "POST" });
@@ -216,7 +221,10 @@ function ConfirmReceipt({ transactionId, onDone }: { transactionId: string; onDo
 function ReleasePayment({ transactionId, onDone }: { transactionId: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   async function release() {
-    if (!window.confirm("Release the payment to the seller? Only do this once you’re happy with what you received. This can’t be undone.")) return;
+    if (!(await confirmAction({
+      title: "Release the payment to the seller?",
+      body: "Only do this once you’re happy with what you received. This can’t be undone.",
+    }))) return;
     setBusy(true);
     try {
       await authedFetch(`/transactions/${transactionId}/release`, { method: "POST" });

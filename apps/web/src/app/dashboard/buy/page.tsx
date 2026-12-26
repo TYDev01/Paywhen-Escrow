@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { TransactionState } from "@escrow/core";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +13,7 @@ import { StateBadge } from "@/components/dashboard/state-badge";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import {
   displayAmount,
+  transactionHref,
   useTransactions,
   TransactionFeedback,
   type TransactionSummary,
@@ -41,6 +43,10 @@ export default function BuyPage() {
 
   async function claim() {
     if (!result) return;
+    if (!(await confirmAction({
+      title: "Join this deal as the buyer?",
+      body: `You agree to “${result.title}” for ${displayAmount(result.amountMinor, result.currency)}. You can pay next.`,
+    }))) return;
     setClaiming(true);
     try {
       const res = await authedFetch<{ transactionId: string }>(`/agreements/claim/${encodeURIComponent(result.reference)}`, { method: "POST" });
@@ -175,7 +181,7 @@ export default function BuyPage() {
 
 function PurchaseCard({ record }: { record: TransactionSummary }) {
   return (
-    <Link href={`/dashboard/transactions/${record.id}`} className="block rounded-xl border border-border bg-bg p-4 transition-colors hover:border-primary">
+    <Link href={transactionHref(record)} className="block rounded-xl border border-border bg-bg p-4 transition-colors hover:border-primary">
       <div className="flex items-start justify-between gap-3">
         <p className="font-display font-semibold">{record.title}</p>
         <StateBadge state={record.state} />

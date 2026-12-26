@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { formatMoney, deserializeMoney, isCurrencyCode } from "@escrow/core";
+import { confirmAction } from "@/lib/confirm";
 import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
@@ -59,6 +60,11 @@ export default function PayPage() {
   }, [load]);
 
   async function pay() {
+    if (!summary) return;
+    if (!(await confirmAction({
+      title: "Pay into escrow?",
+      body: `${fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)} will leave your wallet and be held safely until you confirm delivery.`,
+    }))) return;
     setPaying(true);
     setError(null);
     setInsufficient(false);

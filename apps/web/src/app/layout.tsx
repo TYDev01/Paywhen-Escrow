@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./editorial.css";
 import { RouteProgress } from "@/components/ui/route-progress";
+import { ConfirmHost } from "@/components/ui/confirm-host";
 import { AppToaster } from "@/components/ui/app-toaster";
 
 // Self-hosted via next/font/local using woff2 files committed to the repo
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <RouteProgress />
         {/* Before the page so it subscribes first: toasts fired on page load aren't lost. */}
         <AppToaster />
+        <ConfirmHost />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-fg"

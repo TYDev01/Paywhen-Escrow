@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDateTime, fmtMoney, useAdmin } from "@/components/admin/admin-core";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -63,7 +64,10 @@ function BankAccountPanel() {
       setError("Account number must be 10 digits.");
       return;
     }
-    if (data?.bankAccount && !window.confirm("Every user will be told to pay into the new account. Save it?")) return;
+    if (data?.bankAccount && !(await confirmAction({
+      title: "Change the receiving bank account?",
+      body: `Every user will be told to pay into ${form.accountName}, ${form.accountNumber.trim()} (${form.bankName}).`,
+    }))) return;
     setBusy(true);
     setError(null);
     try {
@@ -232,8 +236,15 @@ function ReviewModal({ row, action, onClose, onDone }: {
     const clean = amount.trim().replace(/,/g, "");
     if (confirming && (!AMOUNT.test(clean) || Number(clean) <= 0)) { setError("Enter the amount that arrived."); return; }
     if (!confirming && reason.trim().length < 3) { setError("Give the user a reason."); return; }
-    setBusy(true);
     setError(null);
+    const yes = await confirmAction(confirming
+      ? {
+          title: "Approve this deposit?",
+          body: `${fmtMoney(Math.round(Number(clean) * 100), row.currency)} will be added to ${row.user.displayName}’s wallet. This can’t be undone.`,
+        }
+      : { title: "Reject this transfer?", body: `${row.user.displayName} will be told why, and nothing is added to their wallet.`, danger: true });
+    if (!yes) return;
+    setBusy(true);
     try {
       await authedFetch(`/admin/deposits/${row.id}/${action}`, {
         method: "POST",

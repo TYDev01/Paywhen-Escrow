@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, useAdmin } from "@/components/admin/admin-core";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -112,8 +113,12 @@ function ReviewModal({ row, onClose, onDone }: { row: KycRow; onClose: () => voi
       setError("A reason is required to reject.");
       return;
     }
-    setBusy(true);
     setError(null);
+    const yes = await confirmAction(decision === "APPROVE"
+      ? { title: "Approve this identity check?", body: `${row.user.displayName} will be verified at the ${level.toLowerCase()} level.` }
+      : { title: "Reject this identity check?", body: `${row.user.displayName} will see your reason and can submit again.`, danger: true });
+    if (!yes) return;
+    setBusy(true);
     try {
       const body = decision === "APPROVE" ? { decision, level } : { decision, reason: reason.trim() };
       await authedFetch(`/admin/kyc/${row.id}`, { method: "PATCH", body: JSON.stringify(body) });

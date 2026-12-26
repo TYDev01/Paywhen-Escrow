@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
@@ -170,6 +171,10 @@ export default function TransactionDetailPage() {
 
   const accept = async () => {
     if (!tx) return;
+    if (!(await confirmAction({
+      title: "Accept these terms?",
+      body: `You agree to “${tx.agreement.title}” for ${displayAmount(tx.agreement.amountMinor, tx.agreement.currency)}.`,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -203,7 +208,10 @@ export default function TransactionDetailPage() {
 
   const advanceMilestone = async (m: Milestone) => {
     if (m.status === "DELIVERED") {
-      const ok = window.confirm(`Approve "${m.title}"? Its share of the payment will be paid out to the seller. This can’t be undone.`);
+      const ok = await confirmAction({
+        title: `Approve “${m.title}”?`,
+        body: `${displayAmount(m.amountMinor, tx?.agreement.currency ?? "NGN")} is this stage’s share. It will be paid out to the seller, and this can’t be undone.`,
+      });
       if (!ok) return;
     }
     const id = m.id;
@@ -242,6 +250,10 @@ export default function TransactionDetailPage() {
   // The buyer pays from their wallet (the same flow as the payment link).
   const fund = async () => {
     if (!tx) return;
+    if (!(await confirmAction({
+      title: "Pay into escrow?",
+      body: `${displayAmount(tx.fees?.buyerTotalMinor ?? tx.agreement.amountMinor, tx.agreement.currency)} will leave your wallet and be held safely until you confirm delivery.`,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -262,10 +274,11 @@ export default function TransactionDetailPage() {
   const cancel = async () => {
     if (!tx) return;
     const funded = !PRE_FUNDING_STATES.includes(tx.state);
-    const question = funded
-      ? "Cancel this escrow and refund the buyer in full? This can’t be undone."
-      : "Cancel this escrow? This can’t be undone.";
-    if (!window.confirm(question)) return;
+    if (!(await confirmAction({
+      title: "Cancel this escrow?",
+      body: funded ? "The buyer is refunded in full. This can’t be undone." : "This can’t be undone.",
+      danger: true,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {

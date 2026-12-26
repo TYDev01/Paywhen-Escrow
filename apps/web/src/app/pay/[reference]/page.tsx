@@ -8,7 +8,8 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
-import { notifyError, notifySuccess } from "@/lib/notify";
+import { RequestAlert } from "@/components/ui/request-alert";
+import { isReminder, notifyError, notifySuccess } from "@/lib/notify";
 import { useIdempotencyKey } from "@/lib/idempotency";
 
 interface PaySummary {
@@ -42,7 +43,7 @@ export default function PayPage() {
   const [authed, setAuthed] = useState(false);
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reminder: boolean } | null>(null);
   const [insufficient, setInsufficient] = useState(false);
 
   const load = useCallback(() => {
@@ -77,7 +78,7 @@ export default function PayPage() {
       }
       if (/insufficient/i.test(msg)) setInsufficient(true);
       // Kept inline too: it carries the next step (fund wallet / try again).
-      setError(notifyError(err, "Couldn’t complete the payment."));
+      setError({ message: notifyError(err, "Couldn’t complete the payment."), reminder: isReminder(err) });
       setPaying(false);
     }
   }
@@ -135,7 +136,7 @@ export default function PayPage() {
                 </p>
               ) : error ? (
                 <div className="mt-5 space-y-3">
-                  <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{error}</p>
+                  <RequestAlert {...error} />
                   {insufficient ? (
                     <Button asChild className="w-full"><Link href="/dashboard/wallet">Fund your wallet</Link></Button>
                   ) : (

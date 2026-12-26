@@ -25,12 +25,22 @@ export function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** API error codes that ask the user to do something first; nothing went wrong. */
+const REMINDER_CODES = new Set(["EMAIL_NOT_VERIFIED"]);
+
+/** Whether a failed request is only asking the user to do something first. */
+export function isReminder(err: unknown): boolean {
+  if (!(err instanceof ApiError) || !err.body || typeof err.body !== "object") return false;
+  return REMINDER_CODES.has(String((err.body as { code?: unknown }).code));
+}
+
 /**
- * Show an error toast. Uses the server's message for API errors (they are
+ * Show an error toast (amber for reminders, red otherwise). Uses the server's message for API errors (they are
  * written for users), otherwise the fallback. Returns the message shown.
  */
 export function notifyError(err: unknown, fallback: string, opts: NotifyOptions = {}): string {
   const message = errorMessage(err, fallback);
-  toast.error(message, opts);
+  if (isReminder(err)) toast.warning(message, opts);
+  else toast.error(message, opts);
   return message;
 }

@@ -83,7 +83,7 @@ export function TransactionTable({ records }: { records: TransactionSummary[] })
         </thead>
         <tbody role="rowgroup">
           {records.map((transaction) => (
-            <tr key={transaction.id} role="row">
+            <tr key={transaction.id} role="row" className="workspace-row-link">
               <th scope="row" role="rowheader">
                 <Link href={`/dashboard/transactions/${transaction.id}`} className="workspace-transaction-link">
                   {transaction.title}

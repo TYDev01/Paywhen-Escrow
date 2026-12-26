@@ -673,7 +673,12 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-transaction-link:hover { color: rgb(var(--primary)); text-decoration: underline; }
+.workspace-transaction-link:hover { text-decoration: underline; }
+/* The title's link covers its whole row, so clicking anywhere opens the deal. */
+.workspace-row-link { position: relative; }
+.workspace-row-link .workspace-transaction-link::after { content: ""; position: absolute; inset: 0; }
+.workspace-row-link .workspace-transaction-link:focus-visible { outline: none; }
+.workspace-row-link .workspace-transaction-link:focus-visible::after { outline: 2px solid rgb(var(--fg)); outline-offset: -2px; }
 .workspace-transaction-meta { display: block; margin-top: .15rem; color: rgb(var(--fg-muted)); font-size: .75rem; font-weight: 400; }
 
 .workspace-message {

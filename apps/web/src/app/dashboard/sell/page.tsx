@@ -8,6 +8,7 @@ import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { StateBadge } from "@/components/dashboard/state-badge";
 import {
   displayAmount,
+  transactionHref,
   useTransactions,
   TransactionFeedback,
   type TransactionSummary,
@@ -88,7 +89,7 @@ function EscrowCard({ record }: { record: TransactionSummary }) {
   // after that the deal's state says everything.
   const awaitingBuyer = record.state === "DRAFT" && !record.hasBuyer;
   return (
-    <Link href={`/dashboard/transactions/${record.id}`} className="block rounded-xl border border-border bg-bg p-4 transition-colors hover:border-primary">
+    <Link href={transactionHref(record)} className="block rounded-xl border border-border bg-bg p-4 transition-colors hover:border-primary">
       <div className="flex items-start justify-between gap-2">
         <p className="font-display font-semibold">{record.title}</p>
         {awaitingBuyer ? (

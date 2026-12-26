@@ -1,7 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation } from "@nestjs/swagger";
 import { AdminService } from "./admin.service";
-import { AdminMessageDto, ResolveDisputeDto, ReviewKycDto, UpdateTicketStatusDto, UpdateUserRolesDto, UpdateUserStatusDto } from "./dto";
+import { Throttle } from "@nestjs/throttler";
+import { Idempotent } from "../common/idempotency/idempotency.interceptor";
+import { AdminEmailService } from "./admin-email.service";
+import { AccountDeletionService } from "./account-deletion.service";
+import { AdminMessageDto, ResolveDisputeDto, ReviewKycDto, SendUserEmailDto, UpdateTicketStatusDto, UpdateUserRolesDto, UpdateUserStatusDto } from "./dto";
 import { SettlementService } from "../settlement/settlement.service";
 import { RequirePermissions } from "../common/decorators/permissions.decorator";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
@@ -15,6 +19,8 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly settlement: SettlementService,
+    private readonly accountDeletion: AccountDeletionService,
+    private readonly emails: AdminEmailService,
   ) {}
 
   @Get("overview")
@@ -52,6 +58,32 @@ export class AdminController {
   @ApiOperation({ summary: "Replace a user's role assignments" })
   setRoles(@Param("id") id: string, @Body() dto: UpdateUserRolesDto, @CurrentUser() user: AuthUser) {
     return this.admin.setUserRoles(user.id, id, dto);
+  }
+
+  // Permanent, so it needs the admin-only permission: support staff can't do it.
+  @Delete("users/:id")
+  @RequirePermissions("role:manage")
+  @ApiOperation({ summary: "Delete a user: erase their details and access, keeping deal records" })
+  deleteUser(@Param("id") id: string, @CurrentUser() user: AuthUser) {
+    return this.accountDeletion.deleteUser(user.id, id);
+  }
+
+  // ------------------------------------------------------------------ emails
+
+  @Get("emails")
+  @RequirePermissions("user:email")
+  @ApiOperation({ summary: "Emails sent to users, with delivery progress" })
+  listEmails() {
+    return this.emails.list();
+  }
+
+  @Post("emails")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @RequirePermissions("user:email")
+  @Idempotent()
+  @ApiOperation({ summary: "Email chosen users, or everyone" })
+  sendEmail(@Body() dto: SendUserEmailDto, @CurrentUser() user: AuthUser) {
+    return this.emails.send(user.id, dto);
   }
 
   // ------------------------------------------------------------- transactions

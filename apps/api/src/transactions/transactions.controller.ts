@@ -15,7 +15,7 @@ export class TransactionsController {
   @ApiQuery({ name: "state", required: false })
   @ApiOperation({ summary: "List the caller's transactions (dashboard data)" })
   list(@CurrentUser() user: AuthUser, @Query("state") state?: string) {
-    return this.transactions.listForUser(user.id, state);
+    return this.transactions.listForUser(user, state);
   }
 
   // Declared before ":id" so "by-reference" is not captured as an id.

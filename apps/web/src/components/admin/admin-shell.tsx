@@ -27,6 +27,7 @@ const NAV: NavItem[] = [
   { href: "/admin/deposits", label: "Deposits", icon: "card" },
   { href: "/admin/approvals", label: "Approvals", icon: "wallet" },
   { href: "/admin/support", label: "Support", icon: "support" },
+  { href: "/admin/email", label: "Email users", icon: "mail" },
 ];
 
 function titleFor(pathname: string): string {

@@ -18,11 +18,28 @@ export class TransactionsService {
     private readonly payments: PaymentsService,
   ) {}
 
-  /** All transactions where the user is buyer or seller. Real records only. */
-  async listForUser(userId: string, state?: string) {
+  /**
+   * All transactions where the user is buyer or seller, plus deals waiting for
+   * them: ones sent to their email that nobody has joined yet. Those are marked
+   * `invited`; the user joins by accepting or paying, not by being listed.
+   */
+  async listForUser(user: AuthUser, state?: string) {
+    const userId = user.id;
+    const email = user.email.toLowerCase();
     const txs = await this.prisma.transaction.findMany({
       where: {
-        agreement: { OR: [{ buyerId: userId }, { sellerId: userId }] },
+        OR: [
+          { agreement: { OR: [{ buyerId: userId }, { sellerId: userId }] } },
+          {
+            state: "DRAFT",
+            agreement: {
+              OR: [
+                { buyerId: null, invitedBuyerEmail: email },
+                { sellerId: null, invitedSellerEmail: email },
+              ],
+            },
+          },
+        ],
         ...(state ? { state } : {}),
       },
       include: { agreement: true },
@@ -30,16 +47,24 @@ export class TransactionsService {
     });
     return txs.map((t) => ({
       id: t.id,
+      invited: t.agreement.buyerId !== userId && t.agreement.sellerId !== userId,
       reference: t.reference,
       state: t.state,
       title: t.agreement.title,
       amountMinor: t.agreement.amountMinor.toString(),
       currency: t.agreement.currency,
-      role: t.agreement.buyerId === userId ? "BUYER" : "SELLER",
+      role: this.roleOf(t.agreement, userId),
       payoutType: t.agreement.payoutType,
       hasBuyer: t.agreement.buyerId != null,
       updatedAt: t.updatedAt,
     }));
+  }
+
+  /** The user's side of a deal; someone invited takes the side still empty. */
+  private roleOf(ag: { buyerId: string | null; sellerId: string | null }, userId: string): "BUYER" | "SELLER" {
+    if (ag.buyerId === userId) return "BUYER";
+    if (ag.sellerId === userId) return "SELLER";
+    return ag.buyerId === null ? "BUYER" : "SELLER";
   }
 
   private async loadAuthorized(id: string, userId: string) {
@@ -74,7 +99,9 @@ export class TransactionsService {
       buyerTotalMinor: f.buyerTotal.amount.toString(),
       sellerPayoutMinor: f.sellerPayout.amount.toString(),
     };
-    return { ...tx, viewerRole, fees };
+    // Someone else may have paid through the link: keep the invited address private.
+    const { invitedBuyerEmail: _invited, ...agreement } = tx.agreement;
+    return { ...tx, agreement, viewerRole, fees };
   }
 
   /**

@@ -21,6 +21,8 @@ export interface TransactionSummary {
   role: "BUYER" | "SELLER";
   payoutType?: "SINGLE" | "MILESTONES";
   hasBuyer?: boolean;
+  /** Sent to this user's email, but they haven't accepted or paid yet. */
+  invited?: boolean;
   updatedAt: string;
 }
 
@@ -32,6 +34,18 @@ type TransactionLoad =
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 const pageSize = 10;
 
+/** An invited deal is a draft to its creator; show the invitee what it waits for. */
+function withInviteState(record: TransactionSummary): TransactionSummary {
+  if (!record.invited) return record;
+  return { ...record, state: record.role === "BUYER" ? "AWAITING_PAYMENT" : "PENDING_COUNTERPARTY_ACCEPTANCE" };
+}
+
+/** Where a deal opens. Someone invited joins from the pay or accept page first. */
+export function transactionHref(record: TransactionSummary) {
+  if (!record.invited) return `/dashboard/transactions/${record.id}`;
+  return record.role === "BUYER" ? `/pay/${record.reference}` : `/deal/${record.reference}`;
+}
+
 export function useTransactions() {
   const router = useRouter();
   const [data, setData] = useState<TransactionLoad>({ status: "loading" });
@@ -41,7 +55,7 @@ export function useTransactions() {
     const request = new AbortController();
     authedFetch<TransactionSummary[]>("/transactions", { signal: request.signal })
       .then((records) => {
-        if (!request.signal.aborted) setData({ status: "ready", records });
+        if (!request.signal.aborted) setData({ status: "ready", records: records.map(withInviteState) });
       })
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
@@ -85,7 +99,7 @@ export function TransactionTable({ records }: { records: TransactionSummary[] })
           {records.map((transaction) => (
             <tr key={transaction.id} role="row" className="workspace-row-link">
               <th scope="row" role="rowheader">
-                <Link href={`/dashboard/transactions/${transaction.id}`} className="workspace-transaction-link">
+                <Link href={transactionHref(transaction)} className="workspace-transaction-link">
                   {transaction.title}
                 </Link>
                 <span className="workspace-transaction-meta">{transaction.reference} · {transaction.role === "BUYER" ? "Buyer" : "Seller"}</span>

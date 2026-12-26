@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DealCard } from "./deal-card";
 import { WorkspaceIcon } from "./workspace-icon";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
@@ -51,16 +52,14 @@ export function DeliverySection({ transactionId, onChanged }: { transactionId: s
   const hasDelivery = info.deliveries.length > 0;
 
   return (
-    <section className="mt-8">
-      <h2 className="font-display text-xl font-bold">Delivery &amp; tracking</h2>
-
+    <DealCard title="Delivery & tracking">
       {error && <p className="mt-2 text-sm text-danger">{error}</p>}
 
       {/* Existing shipments */}
       {hasDelivery && (
         <ul className="mt-4 space-y-3">
           {info.deliveries.map((d) => (
-            <li key={d.id} className="rounded-lg border border-border bg-surface p-4">
+            <li key={d.id} className="rounded-lg border border-border bg-bg p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-semibold">{d.carrierLabel}</p>
@@ -111,7 +110,7 @@ export function DeliverySection({ transactionId, onChanged }: { transactionId: s
             : "The seller hasn’t added shipment details yet."}
         </p>
       )}
-    </section>
+    </DealCard>
   );
 }
 
@@ -150,7 +149,7 @@ function SubmitForm({
   }
 
   return (
-    <div className="mt-4 rounded-lg border border-border bg-surface p-5">
+    <div className="mt-4 border-t border-border pt-4">
       <h3 className="text-sm font-semibold">{hasPrevious ? "Add another shipment" : "Add shipment details"}</h3>
       <p className="mt-1 text-sm text-fg-muted">Enter the courier and tracking number so the buyer can follow the package.</p>
 
@@ -204,7 +203,7 @@ function ConfirmReceipt({ transactionId, onDone }: { transactionId: string; onDo
     }
   }
   return (
-    <div className="mt-4 rounded-lg border border-border bg-surface p-5">
+    <div className="mt-4 border-t border-border pt-4">
       <h3 className="text-sm font-semibold">Received your item?</h3>
       <p className="mt-1 text-sm text-fg-muted">Confirm receipt once the package arrives. This moves the escrow into the inspection period.</p>
       <Button onClick={confirm} disabled={busy} className="mt-3">
@@ -229,7 +228,7 @@ function ReleasePayment({ transactionId, onDone }: { transactionId: string; onDo
     }
   }
   return (
-    <div className="mt-4 rounded-lg border border-border bg-surface p-5">
+    <div className="mt-4 border-t border-border pt-4">
       <h3 className="text-sm font-semibold">Happy with your item?</h3>
       <p className="mt-1 text-sm text-fg-muted">Release the payment to the seller. If something’s wrong, open a dispute instead.</p>
       <Button onClick={release} disabled={busy} className="mt-3">

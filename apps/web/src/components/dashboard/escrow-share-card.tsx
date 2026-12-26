@@ -4,6 +4,7 @@ import { useState } from "react";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { dealCardClass } from "./deal-card";
 import { WorkspaceIcon } from "./workspace-icon";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
@@ -57,10 +58,10 @@ export function EscrowShareCard({ reference, sellerPath, canInvite = true, onDis
   }
 
   return (
-    <div className="mb-5 rounded-xl border border-success/30 bg-success/[0.06] p-4" role="status">
+    <div className={`${dealCardClass} p-5 sm:p-6`} role="status">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-success/15 text-success">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-success/15 text-success">
             <WorkspaceIcon name="check" className="size-5" />
           </span>
           <div>

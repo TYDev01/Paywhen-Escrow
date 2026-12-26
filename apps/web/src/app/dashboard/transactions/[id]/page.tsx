@@ -12,6 +12,7 @@ import { DeliverySection } from "@/components/dashboard/delivery-section";
 import { DisputeEvidence } from "@/components/dashboard/dispute-evidence";
 import { notifyError, notifySuccess } from "@/lib/notify";
 import { useIdempotencyKey } from "@/lib/idempotency";
+import { EscrowShareCard } from "@/components/dashboard/escrow-share-card";
 
 interface StateChange {
   id: string;
@@ -59,6 +60,8 @@ interface TxDetail {
     amountMinor: string;
     currency: string;
     feePayer: string;
+    sellerId?: string | null;
+    createdById?: string;
     payoutType: "SINGLE" | "MILESTONES";
     milestones: Milestone[];
     requirements: Requirement[];
@@ -151,7 +154,7 @@ export default function TransactionDetailPage() {
 
   React.useEffect(() => {
     if (!getAccessToken()) {
-      router.replace("/login");
+      router.replace(`/login?next=${encodeURIComponent(`/dashboard/transactions/${params.id}`)}`);
       return;
     }
     load()
@@ -297,6 +300,12 @@ export default function TransactionDetailPage() {
 
   const amount = displayAmount(tx.agreement.amountMinor, tx.agreement.currency);
   const isSeller = tx.viewerRole === "SELLER";
+  const createdBySeller = Boolean(tx.agreement.sellerId) && tx.agreement.createdById === tx.agreement.sellerId;
+  const pendingAcceptance = tx.state === "PENDING_COUNTERPARTY_ACCEPTANCE";
+  // The payment link works once the seller has agreed; a seller agrees by creating the deal.
+  const noSeller = tx.state === "DRAFT" && !tx.agreement.sellerId;
+  const canPayByLink =
+    (tx.state === "DRAFT" && !noSeller) || tx.state === "AWAITING_PAYMENT" || (pendingAcceptance && createdBySeller);
   const dealClosed = CLOSED_STATES.includes(tx.state);
   const requirements = tx.agreement.requirements ?? [];
   const requirementsMet = requirements.filter((r) => r.status === "MET").length;
@@ -325,6 +334,17 @@ export default function TransactionDetailPage() {
           <StateBadge state={tx.state} />
         </div>
       </div>
+
+      {/* Before payment, whoever is waiting on the other party gets a link to share. */}
+      {isSeller && canPayByLink && (
+        <div className="mt-6"><EscrowShareCard reference={tx.reference} canInvite={tx.state === "DRAFT"} /></div>
+      )}
+      {!isSeller && pendingAcceptance && !createdBySeller && (
+        <div className="mt-6"><EscrowShareCard reference={tx.reference} sellerPath={`/dashboard/transactions/${tx.id}`} canInvite={false} /></div>
+      )}
+      {!isSeller && noSeller && (
+        <div className="mt-6"><EscrowShareCard reference={tx.reference} sellerPath={`/deal/${tx.reference}`} /></div>
+      )}
 
       {/* One summary card instead of a grid of fee tiles: reads top to bottom
           as the money flows, and stays short on phones. */}

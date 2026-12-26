@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
-import { lockTransaction, moveState } from "../common/tx-state";
+import { lockTransaction, moveState, requireSellerId } from "../common/tx-state";
 import { NotificationsService } from "../notifications/notifications.service";
 import { CARRIERS, carrierLabel, findCarrier, trackingUrl } from "./carriers";
 import type { SubmitDeliveryDto } from "./dto";
@@ -143,7 +143,7 @@ export class DeliveryService {
       await db.auditLog.create({
         data: { actorId: userId, entityType: "Transaction", entityId: tx.id, action: "delivery.received" },
       });
-      await this.notifications.notify(tx.agreement.sellerId, {
+      await this.notifications.notify(requireSellerId(tx.agreement), {
         type: "delivery.received",
         title: "Buyer confirmed receipt",
         body: `The buyer confirmed receiving "${tx.agreement.title}". It’s now in the inspection period.`,

@@ -16,7 +16,7 @@ import { LedgerService } from "../ledger/ledger.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { holdCode, revenueCode, walletCode } from "../common/accounts";
 import { feesForAgreement, finalStageShare, stageShare } from "../common/escrow-fees";
-import { lockTransaction, moveState, type Hop } from "../common/tx-state";
+import { lockTransaction, moveState, requireSellerId, type Hop } from "../common/tx-state";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
 
 type LockedTx = Awaited<ReturnType<typeof lockTransaction>>;
@@ -90,7 +90,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       await db.auditLog.create({
         data: { actorId: user.id, entityType: "Transaction", entityId: tx.id, action: "escrow.release_requested" },
       });
-      await this.notifications.notify(tx.agreement.sellerId, {
+      await this.notifications.notify(requireSellerId(tx.agreement), {
         type: "escrow.released",
         title: "Payment released",
         body: `The buyer released payment for "${tx.agreement.title}". It will reach your wallet once it’s approved.`,
@@ -254,7 +254,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       const currency = tx.agreement.currency;
       const postings: Parameters<LedgerService["postEntry"]>[0]["postings"] = [
         { accountCode: holdCode(tx.id), accountType: "LIABILITY", direction: "DEBIT", amountMinor: held, currency },
-        { accountCode: walletCode(tx.agreement.sellerId), accountType: "LIABILITY", direction: "CREDIT", amountMinor: payout.amountMinor, currency },
+        { accountCode: walletCode(requireSellerId(tx.agreement)), accountType: "LIABILITY", direction: "CREDIT", amountMinor: payout.amountMinor, currency },
       ];
       if (fee > 0n) {
         postings.push({ accountCode: revenueCode(currency), accountType: "REVENUE", direction: "CREDIT", amountMinor: fee, currency });
@@ -290,7 +290,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       });
 
       const amountLabel = formatMoney(money(payout.amountMinor, currency as CurrencyCode));
-      await this.notifications.notify(tx.agreement.sellerId, {
+      await this.notifications.notify(requireSellerId(tx.agreement), {
         type: "payout.paid",
         title: "Payment received",
         body: `${amountLabel} for "${tx.agreement.title}" was added to your wallet.`,
@@ -368,7 +368,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
         body: `${amountLabel} for "${tx.agreement.title}" was returned to your wallet.`,
         data: { transactionId: tx.id },
       }, db);
-      await this.notifications.notify(tx.agreement.sellerId, {
+      await this.notifications.notify(requireSellerId(tx.agreement), {
         type: "escrow.refunded",
         title: "Escrow refunded",
         body: `"${tx.agreement.title}" was refunded to the buyer.`,
@@ -471,7 +471,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
       },
     });
     const amountLabel = formatMoney(money(share.payoutMinor, tx.agreement.currency as CurrencyCode));
-    await this.notifications.notify(tx.agreement.sellerId, {
+    await this.notifications.notify(requireSellerId(tx.agreement), {
       type: "milestone.approved",
       title: "Milestone approved",
       body: `The buyer approved "${milestone.title}" on "${tx.agreement.title}". ${amountLabel} is being processed and will reach your wallet shortly.`,
@@ -505,7 +505,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
     const currency = tx.agreement.currency;
     const postings: Parameters<LedgerService["postEntry"]>[0]["postings"] = [
       { accountCode: holdCode(tx.id), accountType: "LIABILITY", direction: "DEBIT", amountMinor: debit, currency },
-      { accountCode: walletCode(tx.agreement.sellerId), accountType: "LIABILITY", direction: "CREDIT", amountMinor: payout.amountMinor, currency },
+      { accountCode: walletCode(requireSellerId(tx.agreement)), accountType: "LIABILITY", direction: "CREDIT", amountMinor: payout.amountMinor, currency },
     ];
     if (fee > 0n) {
       postings.push({ accountCode: revenueCode(currency), accountType: "REVENUE", direction: "CREDIT", amountMinor: fee, currency });
@@ -531,7 +531,7 @@ export class SettlementService implements OnApplicationBootstrap, OnModuleDestro
     });
 
     const amountLabel = formatMoney(money(payout.amountMinor, currency as CurrencyCode));
-    await this.notifications.notify(tx.agreement.sellerId, {
+    await this.notifications.notify(requireSellerId(tx.agreement), {
       type: "payout.paid",
       title: "Milestone paid",
       body: `${amountLabel} for "${milestone.title}" on "${tx.agreement.title}" was added to your wallet.`,

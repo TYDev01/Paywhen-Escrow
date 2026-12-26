@@ -5,8 +5,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAccount } from "@/components/dashboard/workspace-shell";
 import { WorkspaceIcon, type WorkspaceIconName } from "@/components/dashboard/workspace-icon";
-import { CreateEscrowModal } from "@/components/dashboard/create-escrow-modal";
-import { EscrowShareCard } from "@/components/dashboard/escrow-share-card";
 import { FundWalletModal, fmtNaira, useWallet } from "@/components/dashboard/wallet";
 import {
   displayAmount,
@@ -87,8 +85,6 @@ export default function DashboardPage() {
   const { data } = useTransactions();
   const [showKyc, setShowKyc] = useState(true);
   const [hideBalance, setHideBalance] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [createdId, setCreatedId] = useState<string | null>(null);
   const { wallet, setWallet } = useWallet();
   const [fundOpen, setFundOpen] = useState(false);
 
@@ -164,10 +160,6 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {createdId && (
-        <EscrowShareCard reference={createdId} onDismiss={() => setCreatedId(null)} />
-      )}
-
       {/* Balance + create-escrow promo */}
       <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
         <section className="relative overflow-hidden rounded-3xl bg-black p-6 text-white shadow-[0_20px_50px_rgba(0,0,0,0.18)]" aria-labelledby="balance-title">
@@ -223,10 +215,10 @@ export default function DashboardPage() {
           </svg>
           <div className="relative z-10">
             <span className="grid size-9 place-items-center rounded-lg bg-white/15"><WorkspaceIcon name="verify" className="size-5" /></span>
-            <h2 className="mt-3 font-display text-xl font-bold">Create escrow</h2>
+            <h2 className="mt-3 font-display text-xl font-bold">Secure transaction</h2>
             <p className="mt-1 text-sm text-white/85">Share a link, hold the payment safely, and release it when the buyer confirms.</p>
-            <Button variant="accent" className="mt-4 w-full" onClick={() => setModalOpen(true)}>
-              <WorkspaceIcon name="plus" className="size-4" /> New escrow
+            <Button asChild variant="accent" className="mt-4 w-full">
+              <Link href="/dashboard/new"><WorkspaceIcon name="plus" className="size-4" /> Secure your transaction</Link>
             </Button>
           </div>
         </section>
@@ -278,10 +270,6 @@ export default function DashboardPage() {
 
       {/* Report */}
       <ReportCard records={records} currency={currency} />
-
-      {modalOpen && (
-        <CreateEscrowModal onClose={() => setModalOpen(false)} onCreated={(id) => { setModalOpen(false); setCreatedId(id); }} />
-      )}
 
       {fundOpen && wallet && (
         <FundWalletModal wallet={wallet} onClose={() => setFundOpen(false)}

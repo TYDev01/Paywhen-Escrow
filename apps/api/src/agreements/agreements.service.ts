@@ -23,8 +23,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { renderEmail } from "../mail/templates";
 import { MailService } from "../mail/mail.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import { feesForAgreement } from "../common/escrow-fees";
 import { generateReference } from "../common/reference";
-import { lockTransaction, lockTransactionByReference, moveState } from "../common/tx-state";
+import { lockTransaction, lockTransactionByReference, moveState, requireSellerId } from "../common/tx-state";
 import { latestVerification, verificationStatus } from "../users/verification.service";
 import type { CreateAgreementDto, InviteDto, UpdateRequirementDto } from "./dto";
 import type { AuthUser } from "../common/decorators/current-user.decorator";
@@ -51,11 +52,20 @@ export class AgreementsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  private payLink(reference: string): string {
+  private webUrl(path: string): string {
     const base =
       this.config.get<string>("WEB_APP_URL") ??
       ((this.config.get<string>("CORS_ORIGINS") ?? "http://localhost:3000").split(",")[0]?.trim() || "http://localhost:3000");
-    return `${base.replace(/\/$/, "")}/pay/${reference}`;
+    return `${base.replace(/\/$/, "")}${path}`;
+  }
+
+  private payLink(reference: string): string {
+    return this.webUrl(`/pay/${reference}`);
+  }
+
+  /** Where a seller joins a deal a buyer created. */
+  private dealLink(reference: string): string {
+    return this.webUrl(`/deal/${reference}`);
   }
 
   /** Large escrows need a seller whose identity has been verified. */
@@ -93,24 +103,25 @@ export class AgreementsService {
       }
     }
 
-    // Two modes. Legacy: a counterparty email is supplied, binding both parties
-    // up front. Open escrow: no email — the creator must be the seller, and a
-    // buyer attaches later by paying the reference.
-    const open = !dto.counterpartyEmail;
+    // Bound escrow: the email belongs to an account, so both parties are named
+    // up front. Open escrow: no email, or one without an account yet. The other
+    // party attaches later: a buyer through the payment link, a seller through
+    // the deal link.
+    const email = dto.counterpartyEmail;
+    if (email === actor.email.toLowerCase()) {
+      throw new BadRequestException("Buyer and seller must be different accounts");
+    }
+    const counterparty = email
+      ? await this.prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } })
+      : null;
+    const open = !counterparty;
     let buyerId: string | null;
-    let sellerId: string;
+    let sellerId: string | null;
 
-    if (open) {
-      if (dto.creatorRole !== "SELLER") {
-        throw new BadRequestException("Open escrows must be created by the seller. Add the buyer's email to create as the buyer.");
-      }
-      buyerId = null;
-      sellerId = actor.id;
+    if (!counterparty) {
+      buyerId = dto.creatorRole === "BUYER" ? actor.id : null;
+      sellerId = dto.creatorRole === "SELLER" ? actor.id : null;
     } else {
-      const counterparty = await this.prisma.user.findFirst({
-        where: { email: { equals: dto.counterpartyEmail, mode: "insensitive" } },
-      });
-      if (!counterparty) throw new NotFoundException("Counterparty account not found");
       if (counterparty.id === actor.id) throw new BadRequestException("Buyer and seller must be different accounts");
       if (counterparty.status !== "ACTIVE") {
         throw new BadRequestException("That account can’t take part in escrows right now.");
@@ -118,7 +129,8 @@ export class AgreementsService {
       buyerId = dto.creatorRole === "BUYER" ? actor.id : counterparty.id;
       sellerId = dto.creatorRole === "SELLER" ? actor.id : counterparty.id;
     }
-    await this.assertSellerKyc(sellerId, amount.amount);
+    // Without a seller yet, this is checked when one accepts.
+    if (sellerId) await this.assertSellerKyc(sellerId, amount.amount);
 
     const payoutType = dto.payoutType ?? "SINGLE";
     const milestones = this.resolveMilestones(payoutType, dto, amount.amount);
@@ -154,7 +166,7 @@ export class AgreementsService {
       deliveryDeadline: dto.deliveryDeadline ?? null,
     };
 
-    return this.prisma.$transaction(async (db) => {
+    const created = await this.prisma.$transaction(async (db) => {
       const agreement = await db.escrowAgreement.create({
         data: {
           reference: generateReference("ESC"),
@@ -163,6 +175,7 @@ export class AgreementsService {
           category: dto.category,
           buyerId,
           sellerId,
+          invitedSellerEmail: sellerId ? null : email,
           amountMinor: amount.amount,
           currency: amount.currency,
           feePayer: dto.feePayer,
@@ -207,7 +220,7 @@ export class AgreementsService {
         data: { versionId: version.id, userId: actor.id, role: dto.creatorRole },
       });
 
-      // Open escrows wait in DRAFT for a buyer; bound escrows go straight to
+      // Open escrows wait in DRAFT for the other party; bound escrows go straight to
       // counterparty acceptance.
       const toState = open ? "DRAFT" : "PENDING_COUNTERPARTY_ACCEPTANCE";
       const transaction = await db.transaction.create({
@@ -230,6 +243,20 @@ export class AgreementsService {
 
       return { agreement, version, transaction, fees: terms };
     });
+
+    // After the commit: the deal stands even if the email can't be sent.
+    let counterpartyEmailed = false;
+    if (email && (await this.invitesSentToday(actor.id)) < INVITES_PER_USER_PER_DAY) {
+      counterpartyEmailed = await this.sendInvitation({
+        agreement: created.agreement,
+        transaction: created.transaction,
+        actorId: actor.id,
+        email,
+        inviteeId: counterparty?.id ?? null,
+        inviteeRole: dto.creatorRole === "SELLER" ? "BUYER" : "SELLER",
+      }).catch(() => false);
+    }
+    return { ...created, counterpartyEmailed };
   }
 
   /** Validate milestone inputs and return normalized rows (minor units). */
@@ -337,16 +364,16 @@ export class AgreementsService {
     });
     if (!found?.transaction) throw new NotFoundException("Agreement not found");
 
-    return this.prisma.$transaction(async (db) => {
+    const result = await this.prisma.$transaction(async (db) => {
       const tx = await lockTransaction(db, found.transaction!.id);
       const agreement = tx.agreement;
       if (!agreement.currentVersion) throw new NotFoundException("Agreement not found");
       const isParty = actor.id === agreement.buyerId || actor.id === agreement.sellerId;
       if (!isParty) throw new ForbiddenException("Not a party to this agreement");
       if (tx.state !== "PENDING_COUNTERPARTY_ACCEPTANCE") {
-        if (tx.state === "DRAFT") throw new ConflictException("This escrow has no buyer yet.");
+        if (tx.state === "DRAFT") throw new ConflictException("This escrow is still waiting for the other party to join.");
         // Already past acceptance (e.g. a repeated click): report the settled outcome.
-        return { accepted: true, bothAccepted: true };
+        return { accepted: true, bothAccepted: true, payReady: null };
       }
 
       const role = actor.id === agreement.buyerId ? "BUYER" : "SELLER";
@@ -359,7 +386,7 @@ export class AgreementsService {
 
       // Both named parties must have accepted this exact version.
       const acceptedBy = await db.agreementAcceptance.findMany({
-        where: { versionId, userId: { in: [agreement.buyerId!, agreement.sellerId] } },
+        where: { versionId, userId: { in: [agreement.buyerId!, requireSellerId(agreement)] } },
         select: { userId: true },
       });
       const bothAccepted = new Set(acceptedBy.map((a) => a.userId)).size === 2;
@@ -368,29 +395,166 @@ export class AgreementsService {
           { to: "AWAITING_PAYMENT", actorId: actor.id, reason: "Both parties accepted the agreed terms" },
         ]);
       }
-      return { accepted: true, bothAccepted };
+      // The buyer is waiting on the seller: tell them they can pay now.
+      const payReady = bothAccepted && role === "SELLER" ? { tx, buyerId: agreement.buyerId! } : null;
+      return { accepted: true, bothAccepted, payReady };
+    });
+
+    // After the commit: the acceptance stands even if the message can't be sent.
+    if (result.payReady) await this.sendReadyToPay(result.payReady).catch(() => undefined);
+    return { accepted: result.accepted, bothAccepted: result.bothAccepted };
+  }
+
+  /**
+   * What a seller sees before joining a deal a buyer created: the terms they
+   * would accept. Public to anyone with the link, like a payment link, and
+   * closed once a seller has joined.
+   */
+  async dealSummary(reference: string) {
+    const tx = await this.prisma.transaction.findUnique({
+      where: { reference: reference.trim() },
+      include: {
+        agreement: {
+          include: {
+            buyer: { select: { displayName: true } },
+            currentVersion: true,
+            milestones: { orderBy: { order: "asc" } },
+            requirements: { orderBy: { order: "asc" } },
+          },
+        },
+      },
+    });
+    const ag = tx?.agreement;
+    if (!tx || !ag?.buyer || !ag.currentVersion || ag.createdById !== ag.buyerId) {
+      throw new NotFoundException("No deal found for this link.");
+    }
+    if (ag.sellerId || tx.state !== "DRAFT") {
+      return { reference: tx.reference, open: false as const, transactionId: tx.id };
+    }
+    const fees = feesForAgreement(ag);
+    return {
+      reference: tx.reference,
+      open: true as const,
+      title: ag.title,
+      description: ag.description,
+      buyerName: ag.buyer.displayName,
+      currency: ag.currency,
+      amountMinor: ag.amountMinor.toString(),
+      sellerFeeMinor: fees.sellerFee.amount.toString(),
+      sellerPayoutMinor: fees.sellerPayout.amount.toString(),
+      inspectionPeriodHours: ag.currentVersion.inspectionPeriodH,
+      deliveryDeadline: ag.currentVersion.deliveryDeadline,
+      releaseConditions: ag.currentVersion.releaseConditions,
+      milestones: ag.milestones.map((m) => ({ id: m.id, title: m.title, amountMinor: m.amountMinor.toString() })),
+      requirements: ag.requirements.map((r) => ({ id: r.id, title: r.title, detail: r.detail })),
+      // Says that a particular address is required, never which one.
+      restricted: ag.invitedSellerEmail !== null,
+    };
+  }
+
+  /** A seller joins a deal a buyer created, accepting its terms. */
+  async acceptAsSeller(reference: string, actor: AuthUser) {
+    const joined = await this.prisma.$transaction(async (db) => {
+      // Lock the deal so two sellers can't join at the same time.
+      const tx = await lockTransactionByReference(db, reference.trim());
+      const agreement = tx?.agreement;
+      if (!tx || !agreement?.currentVersion || !agreement.buyerId) {
+        throw new NotFoundException("No deal found for this link.");
+      }
+      // Already joined by this seller (e.g. a repeated click): nothing to do.
+      if (agreement.sellerId === actor.id) return { tx, buyerId: agreement.buyerId, repeat: true };
+      if (agreement.buyerId === actor.id) throw new BadRequestException("You can’t be the seller on your own order.");
+      if (agreement.sellerId) throw new ConflictException("This deal already has a seller.");
+      if (tx.state !== "DRAFT") {
+        throw new ConflictException(`This deal can’t be accepted (status: ${tx.state.toLowerCase().replace(/_/g, " ")}).`);
+      }
+      // The buyer named this address, so a forwarded link can't redirect their money.
+      if (agreement.invitedSellerEmail && agreement.invitedSellerEmail !== actor.email.toLowerCase()) {
+        throw new ForbiddenException("This deal was sent to a different email address. Sign in with the address that received it.");
+      }
+      await this.assertSellerKyc(actor.id, agreement.amountMinor);
+
+      const versionId = agreement.currentVersion.id;
+      await db.escrowAgreement.update({ where: { id: agreement.id }, data: { sellerId: actor.id } });
+      await db.agreementAcceptance.upsert({
+        where: { versionId_userId: { versionId, userId: actor.id } },
+        update: {},
+        create: { versionId, userId: actor.id, role: "SELLER" },
+      });
+      // The buyer accepted by creating the deal, so both now agree.
+      await moveState(db, tx, [
+        { to: "PENDING_COUNTERPARTY_ACCEPTANCE", actorId: actor.id, reason: "Seller joined the deal" },
+        { to: "AWAITING_PAYMENT", actorId: actor.id, reason: "Both parties accepted the agreed terms" },
+      ]);
+      await db.auditLog.create({
+        data: { actorId: actor.id, entityType: "EscrowAgreement", entityId: agreement.id, action: "escrow.seller_joined" },
+      });
+      return { tx: { ...tx, agreement: { ...agreement, sellerId: actor.id } }, buyerId: agreement.buyerId, repeat: false };
+    });
+
+    if (!joined.repeat) await this.sendReadyToPay(joined).catch(() => undefined);
+    return { transactionId: joined.tx.id, reference: joined.tx.reference };
+  }
+
+  /** Tell the buyer the seller accepted, by email (with the payment link) and in the app. */
+  private async sendReadyToPay({ tx, buyerId }: {
+    tx: Awaited<ReturnType<typeof lockTransaction>>;
+    buyerId: string;
+  }): Promise<void> {
+    const ag = tx.agreement;
+    const [buyer, seller] = await Promise.all([
+      this.prisma.user.findUniqueOrThrow({ where: { id: buyerId }, select: { email: true } }),
+      this.prisma.user.findUniqueOrThrow({ where: { id: requireSellerId(ag) }, select: { displayName: true } }),
+    ]);
+    const link = this.payLink(tx.reference);
+    // What the buyer actually pays, including their share of the fee.
+    const total = formatMoney(feesForAgreement(ag).buyerTotal);
+
+    await this.notifications.notify(buyerId, {
+      type: "escrow.accepted",
+      title: "Your deal was accepted",
+      body: `${seller.displayName} accepted "${ag.title}". You can now pay ${total} into escrow.`,
+      data: { reference: tx.reference, transactionId: tx.id, link },
+      dedupeKey: `escrow.accepted:${tx.id}`,
+    });
+    await this.mail.send({
+      to: buyer.email,
+      subject: `${seller.displayName} accepted your deal. You can pay now`,
+      ...renderEmail({
+        preheader: `${ag.title}: pay ${total} into escrow to get started.`,
+        heading: "Your deal was accepted",
+        paragraphs: [`${seller.displayName} accepted the terms. Pay into escrow so they can start on your order.`],
+        details: [
+          { label: "Item", value: ag.title },
+          { label: "You pay", value: total },
+          { label: "Payment ID", value: tx.reference },
+        ],
+        button: { label: "Pay now", url: link },
+        footnote: "Your money is held safely in escrow and only released to the seller when you confirm you’re happy with what you received.",
+      }),
     });
   }
 
   /**
-   * Invite a counterparty to an open escrow by email. If they already have an
-   * account they also get an in-app notification; otherwise they get an email
-   * invitation to sign up and pay. Only the seller/creator can invite.
+   * Invite the missing party to an open escrow by email: the seller invites a
+   * buyer to pay, or the buyer invites a seller to accept. If they already have
+   * an account they also get an in-app notification.
    */
   async invite(reference: string, dto: InviteDto, actor: AuthUser) {
     const email = dto.email.trim().toLowerCase();
     const tx = await this.prisma.transaction.findUnique({
       where: { reference: reference.trim() },
-      include: { agreement: { include: { seller: { select: { displayName: true } } } } },
+      include: { agreement: true },
     });
     if (!tx) throw new NotFoundException("No escrow found for that payment ID");
     const ag = tx.agreement;
-    if (ag.sellerId !== actor.id) {
-      throw new ForbiddenException("Only the escrow creator can invite a buyer.");
+    if (ag.sellerId !== actor.id && ag.buyerId !== actor.id) {
+      throw new ForbiddenException("Only the escrow creator can invite the other party.");
     }
-    if (ag.buyerId) {
-      throw new ConflictException("This escrow already has a buyer.");
+    if (ag.buyerId && ag.sellerId) {
+      throw new ConflictException("This escrow already has both parties.");
     }
+    const inviteeRole = ag.sellerId === null ? "SELLER" : "BUYER";
     if (tx.state !== "DRAFT") {
       throw new ConflictException("This escrow is no longer open for invitations.");
     }
@@ -399,9 +563,8 @@ export class AgreementsService {
     }
 
     // Invitation emails reach arbitrary addresses: cap them per sender and per escrow.
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const [sentToday, sentForEscrow] = await Promise.all([
-      this.prisma.auditLog.count({ where: { actorId: actor.id, action: "escrow.invited", createdAt: { gte: since } } }),
+      this.invitesSentToday(actor.id),
       this.prisma.auditLog.count({ where: { entityType: "EscrowAgreement", entityId: ag.id, action: "escrow.invited" } }),
     ]);
     if (sentToday >= INVITES_PER_USER_PER_DAY) {
@@ -411,53 +574,117 @@ export class AgreementsService {
       throw new HttpException("This escrow has reached its invitation limit. Share the payment link instead.", HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const link = this.payLink(tx.reference);
-    const amountLabel = formatMoney(money(ag.amountMinor, ag.currency as CurrencyCode));
     const existing = await this.prisma.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
       select: { id: true },
     });
+    if (inviteeRole === "SELLER") {
+      // The latest address the buyer names is the only one that may accept.
+      const { count } = await this.prisma.escrowAgreement.updateMany({
+        where: { id: ag.id, sellerId: null },
+        data: { invitedSellerEmail: email },
+      });
+      if (count === 0) throw new ConflictException("This escrow already has a seller.");
+    }
+    await this.sendInvitation({
+      agreement: ag,
+      transaction: tx,
+      actorId: actor.id,
+      email,
+      inviteeId: existing?.id ?? null,
+      inviteeRole,
+    });
+    return {
+      invited: true,
+      registered: Boolean(existing),
+      link: inviteeRole === "BUYER" ? this.payLink(tx.reference) : this.dealLink(tx.reference),
+    };
+  }
 
-    const subject = `${ag.seller.displayName} invited you to an escrow payment`;
-    await this.mail.send({
+  /** Invitation emails sent by this user in the last 24 hours. */
+  private invitesSentToday(actorId: string): Promise<number> {
+    return this.prisma.auditLog.count({
+      where: { actorId, action: "escrow.invited", createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+    });
+  }
+
+  /**
+   * Tell the other party about a deal: an email with the order details and
+   * their link, plus an in-app notification if they have an account. Buyers get
+   * the payment link; sellers get the page where they accept the terms. Neither
+   * needs an account to receive the email, only to act on it.
+   * Returns whether the email was sent.
+   */
+  private async sendInvitation(input: {
+    agreement: { id: string; title: string; amountMinor: bigint; currency: string; sellerId: string | null };
+    transaction: { id: string; reference: string };
+    actorId: string;
+    email: string;
+    inviteeId: string | null;
+    inviteeRole: "BUYER" | "SELLER";
+  }): Promise<boolean> {
+    const { agreement: ag, transaction: tx, email, inviteeId } = input;
+    const toBuyer = input.inviteeRole === "BUYER";
+    const { displayName: sender } = await this.prisma.user.findUniqueOrThrow({
+      where: { id: input.actorId },
+      select: { displayName: true },
+    });
+    const link = toBuyer
+      ? this.payLink(tx.reference)
+      : ag.sellerId
+        ? this.webUrl(`/dashboard/transactions/${tx.id}`)
+        : this.dealLink(tx.reference);
+    const amountLabel = formatMoney(money(ag.amountMinor, ag.currency as CurrencyCode));
+
+    const emailed = await this.mail.send({
       to: email,
-      subject,
+      subject: toBuyer ? `${sender} invited you to an escrow payment` : `${sender} wants to buy from you through escrow`,
       ...renderEmail({
-        preheader: `${ag.title}: ${amountLabel}, held safely until you confirm delivery.`,
-        heading: "You’ve been invited to pay securely",
+        preheader: toBuyer
+          ? `${ag.title}: ${amountLabel}, held safely until you confirm delivery.`
+          : `${ag.title}: ${amountLabel}. Review the terms to get started.`,
+        heading: toBuyer ? "You’ve been invited to pay securely" : "You have a new order",
         paragraphs: [
-          `${ag.seller.displayName} has set up a secure escrow payment and invited you as the buyer.`,
+          toBuyer
+            ? `${sender} has set up a secure escrow payment and invited you as the buyer.`
+            : `${sender} has set up a secure escrow deal with you as the seller. Review and accept the terms so they can pay.`,
         ],
         details: [
           { label: "Item", value: ag.title },
           { label: "Amount", value: amountLabel },
           { label: "Payment ID", value: tx.reference },
         ],
-        button: { label: existing ? "Log in and pay" : "Create an account and pay", url: link },
-        footnote: "Your money is held safely in escrow and only released to the seller when you confirm you’re happy with what you received.",
+        button: {
+          label: toBuyer ? (inviteeId ? "Log in and pay" : "Create an account and pay") : "Review the deal",
+          url: link,
+        },
+        footnote: toBuyer
+          ? "Your money is held safely in escrow and only released to the seller when you confirm you’re happy with what you received."
+          : "Don’t deliver anything until the deal shows as paid. The buyer’s money is then held safely in escrow until they confirm delivery.",
       }),
     });
 
-    if (existing) {
-      await this.notifications.notify(existing.id, {
+    if (inviteeId) {
+      await this.notifications.notify(inviteeId, {
         type: "escrow.invite",
-        title: "You’ve been invited to an escrow",
-        body: `${ag.seller.displayName} invited you to pay for "${ag.title}". Open it to review and pay.`,
-        data: { reference: tx.reference, link },
-        dedupeKey: `escrow.invite:${tx.id}:${existing.id}`,
+        title: toBuyer ? "You’ve been invited to an escrow" : "You have a new order",
+        body: toBuyer
+          ? `${sender} invited you to pay for "${ag.title}". Open it to review and pay.`
+          : `${sender} wants to buy "${ag.title}" from you. Review and accept the terms.`,
+        data: { reference: tx.reference, transactionId: tx.id, link },
+        dedupeKey: `escrow.invite:${tx.id}:${inviteeId}`,
       });
     }
 
     await this.prisma.auditLog.create({
       data: {
-        actorId: actor.id,
+        actorId: input.actorId,
         entityType: "EscrowAgreement",
         entityId: ag.id,
         action: "escrow.invited",
-        metadata: { email, registered: Boolean(existing) },
+        metadata: { email, registered: Boolean(inviteeId), emailed },
       },
     });
-
-    return { invited: true, registered: Boolean(existing), link };
+    return emailed;
   }
 }

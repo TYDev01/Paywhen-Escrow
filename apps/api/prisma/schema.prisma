@@ -210,9 +210,13 @@ model EscrowAgreement {
   // Open escrow: a seller can create an escrow before a buyer is known. The
   // buyer attaches by paying the agreement's reference ("payment ID").
   buyerId        String?
-  sellerId       String
+  // A buyer can likewise create a deal before the seller has joined. The seller
+  // attaches by accepting it; nothing can be paid until then.
+  sellerId       String?
+  // The address the buyer named as seller. Only that account may join as seller.
+  invitedSellerEmail String?
   buyer          User?    @relation("BuyerAgreements", fields: [buyerId], references: [id])
-  seller         User     @relation("SellerAgreements", fields: [sellerId], references: [id])
+  seller         User?    @relation("SellerAgreements", fields: [sellerId], references: [id], onDelete: Restrict)
 
   amountMinor    BigInt
   currency       String

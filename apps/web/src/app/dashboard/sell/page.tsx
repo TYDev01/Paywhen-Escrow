@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { StateBadge } from "@/components/dashboard/state-badge";
-import { CreateEscrowModal } from "@/components/dashboard/create-escrow-modal";
 import {
   displayAmount,
   useTransactions,
@@ -16,9 +15,7 @@ import {
 
 export default function SellPage() {
   const { data, retry } = useTransactions();
-  const [modalOpen, setModalOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [created, setCreated] = useState<string | null>(null);
 
   const sellerRecords = data.status === "ready" ? data.records.filter((r) => r.role === "SELLER") : [];
   const search = query.trim().toLowerCase();
@@ -33,22 +30,10 @@ export default function SellPage() {
           <h1>Sell with escrow</h1>
           <p>Create an escrow and share the payment ID with your buyer. Their money is held safely until they confirm delivery.</p>
         </div>
-        <Button onClick={() => setModalOpen(true)}>
-          <WorkspaceIcon name="plus" className="size-4" /> Create escrow
+        <Button asChild>
+          <Link href="/dashboard/new?role=seller"><WorkspaceIcon name="plus" className="size-4" /> Secure your transaction</Link>
         </Button>
       </header>
-
-      {created && (
-        <div className="workspace-panel" role="status">
-          <div className="workspace-panel-body flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-display font-semibold">Escrow created</p>
-              <p className="text-sm text-fg-muted">Share this payment ID with your buyer: <span className="font-mono font-semibold text-fg">{created}</span></p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => navigator.clipboard?.writeText(created)}>Copy payment ID</Button>
-          </div>
-        </div>
-      )}
 
       <section className="workspace-panel" aria-labelledby="sales-title">
         <div className="workspace-panel-body">
@@ -81,13 +66,6 @@ export default function SellPage() {
           )}
         </div>
       </section>
-
-      {modalOpen && (
-        <CreateEscrowModal
-          onClose={() => setModalOpen(false)}
-          onCreated={(paymentId) => { setModalOpen(false); setCreated(paymentId); retry(); }}
-        />
-      )}
     </div>
   );
 }

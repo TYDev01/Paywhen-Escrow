@@ -7,8 +7,16 @@ import { Input } from "@/components/ui/input";
 import { WorkspaceIcon } from "./workspace-icon";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
-export function EscrowShareCard({ reference, onDismiss }: { reference: string; onDismiss?: () => void }) {
-  const link = typeof window !== "undefined" ? `${window.location.origin}/pay/${reference}` : `/pay/${reference}`;
+/**
+ * The link the other party needs. Buyers are sent the payment link. For sellers,
+ * pass sellerPath: the page where they accept the deal.
+ */
+export function EscrowShareCard({ reference, sellerPath, canInvite = true, onDismiss }: {
+  reference: string; sellerPath?: string; canInvite?: boolean; onDismiss?: () => void;
+}) {
+  const path = sellerPath ?? `/pay/${reference}`;
+  const linkName = sellerPath ? "Deal link" : "Payment link";
+  const link = typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
   const [copied, setCopied] = useState(false);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
@@ -18,7 +26,7 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
-      notifySuccess("Payment link copied");
+      notifySuccess(`${linkName} copied`);
       setTimeout(() => setCopied(false), 1800);
     } catch {
       notifyError("Couldn’t copy the link. Select it and copy it manually.", "");
@@ -38,7 +46,7 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
       notifySuccess("Invitation sent", {
         description: res.registered
           ? "They were also notified in their account."
-          : "They can sign up and pay from the link.",
+          : sellerPath ? "They can sign up and accept from the link." : "They can sign up and pay from the link.",
       });
       setEmail("");
     } catch (err) {
@@ -56,8 +64,16 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
             <WorkspaceIcon name="check" className="size-5" />
           </span>
           <div>
-            <p className="font-display font-semibold">Escrow created</p>
-            <p className="text-sm text-fg-muted">Share this payment link, or invite the buyer by email.</p>
+            <p className="font-display font-semibold">{sellerPath ? "Waiting for the seller" : "Waiting for payment"}</p>
+            <p className="text-sm text-fg-muted">
+              {sellerPath
+                ? canInvite
+                  ? "Share this link with the seller, or invite them by email. Once you name an email, only that address can accept."
+                  : "Share this link with the seller so they can review and accept the deal."
+                : canInvite
+                  ? "Share this payment link, or invite the buyer by email."
+                  : "Share this payment link with the buyer."}
+            </p>
           </div>
         </div>
         {onDismiss && (
@@ -70,7 +86,7 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
 
       {/* Share link */}
       <div className="mt-3 flex items-center gap-2">
-        <input readOnly value={link} aria-label="Payment link"
+        <input readOnly value={link} aria-label={linkName}
           className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 font-mono text-sm text-fg-muted" />
         <Button size="sm" variant="outline" onClick={copy} className="shrink-0">
           <WorkspaceIcon name={copied ? "check" : "doc"} className="size-4" /> {copied ? "Copied" : "Copy"}
@@ -78,17 +94,17 @@ export function EscrowShareCard({ reference, onDismiss }: { reference: string; o
       </div>
 
       {/* Invite by email */}
-      <div className="mt-3">
-        <label htmlFor="invite-email" className="text-sm font-medium">Invite buyer by email</label>
+      {canInvite && <div className="mt-3">
+        <label htmlFor="invite-email" className="text-sm font-medium">Invite {sellerPath ? "seller" : "buyer"} by email</label>
         <div className="mt-1 flex items-center gap-2">
-          <Input id="invite-email" type="email" inputMode="email" placeholder="buyer@email.com"
+          <Input id="invite-email" type="email" inputMode="email" placeholder={sellerPath ? "seller@email.com" : "buyer@email.com"}
             value={email} onChange={(e) => setEmail(e.target.value)} className="min-w-0 flex-1" />
           <Button size="sm" onClick={sendInvite} disabled={sending} className="shrink-0">
             <WorkspaceIcon name="send" className="size-4" /> {sending ? "Sending…" : "Invite"}
           </Button>
         </div>
         {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-      </div>
+      </div>}
     </div>
   );
 }

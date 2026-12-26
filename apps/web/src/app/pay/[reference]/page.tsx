@@ -19,10 +19,11 @@ interface PaySummary {
   buyerFeeMinor?: string;
   buyerTotalMinor?: string;
   currency: string;
-  sellerName: string;
+  sellerName: string | null;
   state: string;
   open: boolean;
   payable: boolean;
+  awaitingSeller?: boolean;
   alreadyFunded: boolean;
 }
 
@@ -85,7 +86,7 @@ export default function PayPage() {
   const registerHref = `/register?next=${encodeURIComponent(`/pay/${reference}`)}`;
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-bg px-4 py-10">
+    <main className="brand-theme flex min-h-svh flex-col items-center justify-center bg-bg text-fg px-4 py-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center"><Brand /></div>
 
@@ -108,7 +109,7 @@ export default function PayPage() {
             </div>
           ) : summary ? (
             <>
-              <p className="text-sm text-fg-muted">Escrow payment to <span className="font-semibold text-fg">{summary.sellerName}</span></p>
+              <p className="text-sm text-fg-muted">Escrow payment{summary.sellerName && <> to <span className="font-semibold text-fg">{summary.sellerName}</span></>}</p>
               <h1 className="mt-1 font-display text-xl font-bold">{summary.title}</h1>
               {summary.description && <p className="mt-2 text-sm text-fg-muted">{summary.description}</p>}
 
@@ -124,7 +125,11 @@ export default function PayPage() {
                 <p className="mt-1 font-mono text-xs text-fg-muted">{summary.reference}</p>
               </div>
 
-              {summary.alreadyFunded ? (
+              {summary.awaitingSeller ? (
+                <p className="mt-5 rounded-md border border-border bg-surface-muted px-3 py-3 text-center text-sm text-fg-muted">
+                  The seller hasn’t accepted this deal yet. You can pay here once they do.
+                </p>
+              ) : summary.alreadyFunded ? (
                 <p className="mt-5 rounded-md border border-border bg-surface-muted px-3 py-3 text-center text-sm text-fg-muted">
                   This escrow can no longer be paid (status: {summary.state.toLowerCase().replace(/_/g, " ")}).
                 </p>

@@ -148,9 +148,12 @@ export default function PayPage() {
                   {paying ? "Processing payment…" : `Pay ${fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)}`}
                 </Button>
               ) : (
-                <div className="mt-5 space-y-2">
+                <div className="mt-5 space-y-3">
                   <Button asChild className="w-full"><Link href={loginHref}>Log in to pay</Link></Button>
-                  <Button asChild variant="outline" className="w-full"><Link href={registerHref}>Create an account to pay</Link></Button>
+                  <p className="text-center text-sm text-fg-muted">
+                    New here?{" "}
+                    <Link href={registerHref} className="font-semibold text-fg underline underline-offset-4 hover:no-underline">Create an account</Link>
+                  </p>
                 </div>
               )}
 

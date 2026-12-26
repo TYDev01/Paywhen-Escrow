@@ -10,6 +10,7 @@ import { login } from "@/lib/auth-store";
 import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
+import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
 const schema = z.object({
@@ -20,6 +21,7 @@ type FormValues = z.infer<typeof schema>;
 
 export default function LoginPage() {
   const router = useRouter();
+  const [showPassword, setShowPassword] = React.useState(false);
   const [next, setNext] = React.useState<string | null>(null);
   React.useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -53,7 +55,26 @@ export default function LoginPage() {
           <PwysInput id="email" type="email" autoComplete="email" {...register("email")} />
         </PwysField>
         <PwysField label="Password" htmlFor="password" error={errors.password?.message}>
-          <PwysInput id="password" type="password" autoComplete="current-password" {...register("password")} />
+          <div className="relative">
+            <PwysInput
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="pe-14"
+              {...register("password")}
+            />
+            <button
+              type="button"
+              aria-controls="password"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((shown) => !shown)}
+              className="pwys-reveal-btn pwys-eye-btn"
+            >
+              <WorkspaceIcon name={showPassword ? "eyeoff" : "eye"} className="size-5" />
+            </button>
+          </div>
         </PwysField>
         <button type="submit" className="pwys-btn pwys-btn-block" disabled={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in"}

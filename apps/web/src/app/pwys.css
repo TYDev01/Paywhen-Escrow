@@ -744,6 +744,10 @@ html.dark .pwys-logo-img.is-dark { display: block; }
   cursor: pointer;
 }
 .pwys-reveal-btn:hover { background: rgba(255, 214, 10, 0.08); }
+.pwys-eye-btn { display: grid; place-items: center; min-width: 3.25rem; padding: 0; color: var(--txt-dim); }
+.pwys-eye-btn:hover { color: var(--txt); }
+/* Browsers paint saved passwords on a pale background, whatever the theme. */
+.pwys-input:-webkit-autofill ~ .pwys-eye-btn { color: #3a3a3c; }
 
 .pwys-btn-block { width: 100%; }
 

@@ -44,17 +44,6 @@ export class UpdateRequirementDto {
   status!: "PENDING" | "MET" | "DECLINED";
 }
 
-export class AgreementImageDto {
-  @IsString() @MaxLength(260)
-  fileName!: string;
-
-  @IsIn(["image/png", "image/jpeg", "image/gif", "image/webp"])
-  contentType!: string;
-
-  @IsInt() @Min(1) @Max(5 * 1024 * 1024)
-  sizeBytes!: number;
-}
-
 export class CreateAgreementDto {
   @IsString() @MinLength(3) @MaxLength(120) @Matches(SINGLE_LINE, { message: "title must be a single line" })
   title!: string;
@@ -98,11 +87,6 @@ export class CreateAgreementDto {
   @IsOptional() @IsArray() @ArrayMaxSize(20)
   @ValidateNested({ each: true }) @Type(() => MilestoneInputDto)
   milestones?: MilestoneInputDto[];
-
-  /** Metadata for supporting images (bytes are not persisted without storage). */
-  @IsOptional() @IsArray() @ArrayMaxSize(5)
-  @ValidateNested({ each: true }) @Type(() => AgreementImageDto)
-  images?: AgreementImageDto[];
 
   /**
    * The buyer's product requirements / desired features. Captured at creation

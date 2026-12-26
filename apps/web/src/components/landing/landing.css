@@ -138,7 +138,52 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
 }
 
+/* Mobile menu: a button in the header opens the section links. */
+.lp .lp-menu-btn {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.lp .lp-menu-btn .lp-menu-close { display: none; }
+.lp .lp-menu-btn.open .lp-menu-open { display: none; }
+.lp .lp-menu-btn.open .lp-menu-close { display: inline; }
+.lp .lp-menu {
+  margin: 8px 16px 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 10, 12, 0.92);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 24px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.lp .lp-menu[hidden] { display: none; }
+.lp .lp-menu a {
+  padding: 14px 16px;
+  border-radius: 14px;
+  color: #f5f5f7;
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.lp .lp-menu a:hover { background: rgba(255, 255, 255, 0.08); }
+.lp .lp-menu .lp-menu-signin { margin-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0 0 14px 14px; color: #ffd60a; }
+
+@media (min-width: 761px) {
+  .lp .lp-menu { display: none !important; }
+}
+
 @media (max-width: 760px) {
+  .lp .lp-menu-btn { display: inline-flex; }
   .lp .navlinks { display: none !important; }
   .lp .hide-sm { display: none !important; }
   .lp .show-sm { display: flex !important; }

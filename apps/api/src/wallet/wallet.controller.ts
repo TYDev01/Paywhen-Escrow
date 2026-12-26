@@ -6,6 +6,7 @@ import { BankTransferService } from "./bank-transfer.service";
 import { CreateBankDepositDto, FundWalletDto } from "./dto";
 import { CurrentUser, type AuthUser } from "../common/decorators/current-user.decorator";
 import { RequireGoodStanding } from "../common/decorators/account-standing.decorator";
+import { Idempotent } from "../common/idempotency/idempotency.interceptor";
 
 // A user can view and fund only their own wallet; authentication is enough.
 @ApiTags("wallet")
@@ -26,6 +27,7 @@ export class WalletController {
   @Post("fund")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @RequireGoodStanding()
+  @Idempotent()
   @ApiOperation({ summary: "Add test money to the caller's wallet (sandbox only)" })
   fund(@Body() dto: FundWalletDto, @CurrentUser() user: AuthUser) {
     return this.wallet.fund(user.id, dto);
@@ -34,6 +36,7 @@ export class WalletController {
   @Post("deposits")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @RequireGoodStanding()
+  @Idempotent()
   @ApiOperation({ summary: "Tell us about a bank transfer to the platform account; an admin confirms it" })
   async createDeposit(@Body() dto: CreateBankDepositDto, @CurrentUser() user: AuthUser) {
     const deposit = await this.bankTransfer.createDeposit(user.id, dto);

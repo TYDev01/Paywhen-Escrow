@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { formatMoney, deserializeMoney, isCurrencyCode } from "@escrow/core";
+import { computeFees, formatMoney, deserializeMoney, isCurrencyCode, money as toMoney, PLATFORM_FEE_BPS, type FeePayer } from "@escrow/core";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +74,14 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
   const milestoneTotalMinor = milestones.reduce((acc, m) => acc + (toMinor(m.amount, currency) ?? 0n), 0n);
   const singleMinor = toMinor(amount, currency);
   const totalMinor = payout === "MILESTONES" ? milestoneTotalMinor : singleMinor;
+  // Same integer fee math the API uses, so the preview matches the deal.
+  const feePreview = totalMinor && totalMinor > 0n
+    ? computeFees(toMoney(totalMinor, currency), {
+        percentageBps: PLATFORM_FEE_BPS,
+        fixedMinorUnits: 0n,
+        payer: (feePayer || "BUYER") as FeePayer,
+      })
+    : null;
 
   function addFiles(selected: FileList | null) {
     if (!selected) return;
@@ -129,9 +137,6 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
     if (payout === "MILESTONES") {
       payload.milestones = milestones.map((m) => ({ title: m.title.trim(), amount: toDecimal(toMinor(m.amount, currency)!) }));
     }
-    if (files.length) {
-      payload.images = files.map((f) => ({ fileName: f.name, contentType: f.type, sizeBytes: f.size }));
-    }
     const reqs = requirements
       .map((r) => ({ title: r.title.trim(), detail: r.detail.trim() || undefined }))
       .filter((r) => r.title.length >= 2);
@@ -139,10 +144,20 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
 
     setSubmitting(true);
     try {
-      const res = await authedFetch<{ transaction: { reference: string } }>("/agreements", {
+      const res = await authedFetch<{ agreement: { id: string }; transaction: { reference: string } }>("/agreements", {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      if (files.length) {
+        const body = new FormData();
+        files.forEach((f) => body.append("files", f));
+        try {
+          await authedFetch(`/agreements/${res.agreement.id}/images`, { method: "POST", body });
+        } catch (err) {
+          // The escrow exists either way; say plainly that the photos didn't save.
+          notifyError(err, "The escrow was created, but the photos couldn’t be saved.");
+        }
+      }
       notifySuccess("Escrow created", { description: "Share the payment link with the other party." });
       onCreated(res.transaction.reference);
     } catch (err) {
@@ -173,7 +188,7 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
               <PayoutCard active={payout === "SINGLE"} onClick={() => setPayout("SINGLE")} icon="plus"
                 title="One payment" desc="Released in full when the buyer is happy with delivery." />
               <PayoutCard active={payout === "MILESTONES"} onClick={() => setPayout("MILESTONES")} icon="history"
-                title="Milestones" desc="Track progress in stages; payment is released in full at the end." />
+                title="Milestones" desc="Paid in stages: each stage is paid out when the buyer approves it." />
             </div>
           </fieldset>
 
@@ -193,6 +208,15 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
               {currency}
             </div>
           </div>
+
+          {feePreview && (
+            <p aria-live="polite" className="-mt-2 rounded border border-border bg-surface-muted px-3 py-2 text-xs tabular-nums text-fg-muted">
+              Fee {money(feePreview.platformFee.amount.toString(), currency)} ({PLATFORM_FEE_BPS / 100}%)
+              {" · "}Buyer pays <span className="font-semibold text-fg">{money(feePreview.buyerTotal.amount.toString(), currency)}</span>
+              {" · "}You receive <span className="font-semibold text-fg">{money(feePreview.sellerPayout.amount.toString(), currency)}</span>
+              {!feePayer && " (if the buyer pays the fee)"}
+            </p>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Labeled label="What is it for?" htmlFor="esc-title">
@@ -327,7 +351,7 @@ export function CreateEscrowModal({ onClose, onCreated }: { onClose: () => void;
                 ))}
               </div>
             )}
-            <p className="mt-2 text-xs text-fg-muted">Image files aren’t stored yet (no object storage configured) — only their details are recorded.</p>
+            <p className="mt-2 text-xs text-fg-muted">Photos are saved with the escrow and shown to the buyer. They can also be used as evidence if there’s a dispute.</p>
           </div>
 
           {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}

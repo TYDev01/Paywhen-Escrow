@@ -12,7 +12,7 @@ interface TxRow {
   amountMinor: string;
   currency: string;
   buyer: string | null;
-  seller: string;
+  seller: string | null;
   disputes: number;
   createdAt: string;
   updatedAt: string;
@@ -81,7 +81,7 @@ export default function AdminTransactionsPage() {
                     </td>
                     <td className="admin-cell-muted">
                       <div>B: {t.buyer ?? "—"}</div>
-                      <div>S: {t.seller}</div>
+                      <div>S: {t.seller ?? "—"}</div>
                     </td>
                     <td className="admin-nowrap admin-mono admin-cell-strong">{fmtMoney(t.amountMinor, t.currency)}</td>
                     <td><StateBadge state={t.state} /></td>

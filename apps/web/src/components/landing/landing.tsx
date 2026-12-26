@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import "./landing.css";
+import { PLATFORM_FEE_BPS } from "@escrow/core";
 
 /**
  * Escrow marketing landing page.
@@ -15,11 +16,16 @@ import "./landing.css";
  *   3. the FAQ accordion,
  *   4. the payment-method marquee (pure CSS).
  *
- * The fee percentage is the one editable number; change FEE_PCT to match the
- * real pricing.
+ * The fee percentage comes from @escrow/core (PLATFORM_FEE_BPS), the same
+ * constant the API uses to price agreements, so the site can't drift from what
+ * a deal actually charges. The hero mockups show a ₦250,000 deal with the buyer
+ * paying the fee.
  */
 
-const FEE_PCT = 2;
+const FEE_PCT = PLATFORM_FEE_BPS / 100;
+const DEMO_AMOUNT = 250_000;
+const DEMO_FEE = (DEMO_AMOUNT * FEE_PCT) / 100;
+const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
 const STEP_DATA = [
   { title: "Buyer pays", body: "Money goes into escrow, not straight to the seller." },
@@ -178,6 +184,21 @@ export function Landing() {
       });
     });
 
+    // ---- Mobile menu --------------------------------------------------
+    const menuBtn = $("#lp-menu-btn");
+    const menu = $("#lp-menu");
+    const setMenu = (open: boolean) => {
+      if (!menu || !menuBtn) return;
+      menu.hidden = !open;
+      menuBtn.setAttribute("aria-expanded", String(open));
+      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      menuBtn.classList.toggle("open", open);
+    };
+    menuBtn?.addEventListener("click", () => setMenu(menu?.hidden ?? false));
+    menu?.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", onKey);
+
     // ---- Back to top --------------------------------------------------
     const topBtn = $("#lp-top");
     const header = $("#lp-header");
@@ -199,6 +220,7 @@ export function Landing() {
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
@@ -274,10 +296,21 @@ const MARKUP = `
 <a href="#disputes" style="color: #d2d2d7; text-decoration: none">Disputes</a>
 </div>
 <div style="display: flex; align-items: center; gap: 16px; font-size: 14px">
-<a href="/login" style="color: #d2d2d7; text-decoration: none">Sign in</a>
+<a class="hide-sm" href="/login" style="color: #d2d2d7; text-decoration: none">Sign in</a>
 <a class="btn" href="/register" style="background: #ffd60a; color: #000; text-decoration: none; font-weight: 600; padding: 10px 18px; border-radius: 999px; min-height: 40px; display: inline-flex; align-items: center">Start a transaction</a>
+<button id="lp-menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="lp-menu" class="lp-menu-btn">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="lp-menu-open" d="M4 7h16M4 12h16M4 17h16"></path><path class="lp-menu-close" d="M6 6l12 12M18 6L6 18"></path></svg>
+</button>
 </div>
 </nav>
+<div id="lp-menu" class="lp-menu" hidden>
+<a href="#how">How it works</a>
+<a href="#usecases">Use cases</a>
+<a href="#fees">Fees</a>
+<a href="#security">Security</a>
+<a href="#disputes">Disputes</a>
+<a href="/login" class="lp-menu-signin">Sign in</a>
+</div>
 </header>
 
 <section id="top" style="padding: 110px 24px 0; text-align: center; position: relative; overflow: hidden">
@@ -331,7 +364,7 @@ const MARKUP = `
 </div>
 
 <div class="show-sm float" style="display: none; position: absolute; z-index: 3; left: 2px; top: 150px; align-items: center; gap: 6px; background: rgba(29,29,31,0.92); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 8px 12px; font-size: 12px; font-weight: 600; box-shadow: 0 14px 30px rgba(0,0,0,0.5)"><span style="color: #ffd60a">✓</span>Verified seller</div>
-<div class="show-sm float2" style="display: none; position: absolute; z-index: 3; right: 2px; top: 420px; align-items: center; gap: 6px; background: #ffd60a; color: #000; border-radius: 14px; padding: 8px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 14px 30px rgba(255,214,10,0.3)">₦253,750 locked</div>
+<div class="show-sm float2" style="display: none; position: absolute; z-index: 3; right: 2px; top: 420px; align-items: center; gap: 6px; background: #ffd60a; color: #000; border-radius: 14px; padding: 8px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 14px 30px rgba(255,214,10,0.3)">${naira(DEMO_AMOUNT + DEMO_FEE)} locked</div>
 
 <div class="float hide-sm" style="position: absolute; z-index: 3; left: 4%; top: 120px; width: 230px; background: rgba(29,29,31,0.88); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.1); border-radius: 22px; padding: 18px; text-align: left; box-shadow: 0 30px 70px rgba(0,0,0,0.5)">
 <div style="display: flex; align-items: center; gap: 10px"><div style="width: 40px; height: 40px; border-radius: 50%; background: #ffd60a; color: #000; font-weight: 700; display: flex; align-items: center; justify-content: center">CO</div><div><div style="font-size: 15px; font-weight: 600">Chidi O.</div><div style="font-size: 12px; color: #ffd60a">✓ ID verified seller</div></div></div>
@@ -343,7 +376,7 @@ const MARKUP = `
 </div>
 <div class="float3 hide-sm" style="position: absolute; z-index: 3; right: 4%; top: 150px; width: 230px; background: rgba(29,29,31,0.88); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.1); border-radius: 22px; padding: 18px; text-align: left; box-shadow: 0 30px 70px rgba(0,0,0,0.5)">
 <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #a1a1a6"><svg class="shackle" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="2.2" stroke-linecap="round"><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Funds locked</div>
-<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.03em; margin-top: 4px">₦253,750</div>
+<div style="font-size: 26px; font-weight: 700; letter-spacing: -0.03em; margin-top: 4px">${naira(DEMO_AMOUNT + DEMO_FEE)}</div>
 <div style="font-size: 12px; color: #ffd60a; margin-top: 6px">Released only on your OK</div>
 </div>
 <div class="float hide-sm" style="position: absolute; z-index: 3; right: 8%; top: 400px; width: 210px; background: #ffd60a; color: #000; border-radius: 22px; padding: 18px; text-align: left; box-shadow: 0 30px 70px rgba(255,214,10,0.25)">
@@ -416,7 +449,7 @@ const MARKUP = `
 <rect x="70" y="20" width="120" height="210" rx="22" fill="#1d1d1f" stroke="#3a3a3c" stroke-width="2"></rect>
 <rect x="82" y="34" width="96" height="182" rx="14" fill="#f5f5f7"></rect>
 <text x="130" y="88" fill="#6e6e73" font-family="Inter" font-size="11" text-anchor="middle">You pay</text>
-<text x="130" y="116" fill="#1d1d1f" font-family="Inter" font-size="24" font-weight="700" text-anchor="middle">₦253,750</text>
+<text x="130" y="116" fill="#1d1d1f" font-family="Inter" font-size="24" font-weight="700" text-anchor="middle">${naira(DEMO_AMOUNT + DEMO_FEE)}</text>
 <rect x="94" y="170" width="72" height="30" rx="15" fill="#ffd60a"></rect>
 <text x="130" y="190" fill="#000" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle">Pay now</text>
 <circle class="coin" cx="220" cy="40" r="12" fill="#ffd60a"></circle>
@@ -488,7 +521,7 @@ const MARKUP = `
 <div style="height: 100%; border-radius: 40px; background: #000; overflow: hidden; display: flex; flex-direction: column; align-items: center; padding-top: 90px">
 <div style="width: 130px; height: 130px; border-radius: 50%; border: 3px solid #ffd60a; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 60px rgba(255,214,10,0.35)"><svg aria-hidden="true" width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#ffd60a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><g class="shackle"><path d="M20 30V20a12 12 0 0 1 24 0v10"></path></g><rect x="12" y="30" width="40" height="26" rx="6"></rect><path d="M25 43l5 5 9-10"></path></svg></div>
 <div style="margin-top: 30px; font-size: 11px; letter-spacing: .14em; color: #ffd60a; font-weight: 600">FUNDS SECURED</div>
-<div style="margin-top: 8px; font-size: 32px; font-weight: 700; letter-spacing: -0.04em">₦253,750</div>
+<div style="margin-top: 8px; font-size: 32px; font-weight: 700; letter-spacing: -0.04em">${naira(DEMO_AMOUNT + DEMO_FEE)}</div>
 <div style="margin: 10px 24px 0; text-align: center; font-size: 12px; line-height: 1.5; color: #a1a1a6">Locked until you confirm the iPhone has arrived.</div>
 <div style="margin-top: auto; margin-bottom: 30px; width: 220px; height: 46px; border-radius: 99px; background: #ffd60a; color: #000; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">Track this deal</div>
 </div>
@@ -636,8 +669,8 @@ const MARKUP = `
 </div>
 <div class="card reveal" style="background: linear-gradient(180deg, #242426 0%, #1d1d1f 100%); border: 1px solid rgba(255,255,255,0.08); border-radius: 28px; padding: 36px; display: flex; flex-direction: column; gap: 16px">
 <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path><path d="M12 15v2"></path></svg>
-<h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Two-step sign-in</h3>
-<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">A one-time code is needed to log in and to release any payment.</p>
+<h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Protected sign-in</h3>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #a1a1a6">Verified email, and sign-in locks after repeated failed attempts. Only the buyer can release a payment.</p>
 </div>
 </div>
 </div>
@@ -651,7 +684,7 @@ const MARKUP = `
 </div>
 <div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
 <div class="card reveal" style="grid-column: 1 / -1; background: #000; color: #fff; border-radius: 32px; padding: 48px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: space-between">
-<div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each part is released as it's delivered.</p></div>
+<div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each stage is paid out when the client approves it.</p></div>
 <div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 14px">
 <div style="display: flex; justify-content: space-between; font-size: 14px; color: #a1a1a6"><span>Design</span><span>Build</span><span>Launch</span></div>
 <div style="height: 10px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden"><div class="mile" style="height: 100%; background: #ffd60a; border-radius: 999px"></div></div>
@@ -684,8 +717,8 @@ const MARKUP = `
 <div style="margin-top: 24px; font-size: 14px; color: #a1a1a6">Who pays the fee?</div>
 <div role="group" aria-label="Who pays the fee" style="margin-top: 10px; display: flex; gap: 8px; background: #000; padding: 6px; border-radius: 999px">${payerButtons}</div>
 <div style="margin-top: 28px; display: flex; flex-direction: column; gap: 14px; font-size: 17px">
-<div style="display: flex; justify-content: space-between"><span style="color: #a1a1a6">Escrow fee</span><span id="lp-fee">₦3,750</span></div>
-<div style="display: flex; justify-content: space-between"><span style="color: #a1a1a6">Buyer pays</span><span id="lp-buyer">₦253,750</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #a1a1a6">Escrow fee</span><span id="lp-fee">${naira(DEMO_FEE)}</span></div>
+<div style="display: flex; justify-content: space-between"><span style="color: #a1a1a6">Buyer pays</span><span id="lp-buyer">${naira(DEMO_AMOUNT + DEMO_FEE)}</span></div>
 <div style="height: 1px; background: rgba(255,255,255,0.1)"></div>
 <div style="display: flex; justify-content: space-between; font-size: 22px; font-weight: 700"><span>Seller receives</span><span id="lp-seller" style="color: #ffd60a">₦250,000</span></div>
 </div>

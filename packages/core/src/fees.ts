@@ -81,3 +81,11 @@ export function computeFees(escrowAmount: Money, schedule: FeeSchedule): FeeBrea
 
   return { escrowAmount, platformFee, buyerFee, sellerFee, buyerTotal, sellerPayout };
 }
+
+/**
+ * The platform's advertised fee rate, in basis points (200 = 2% of the deal
+ * amount). Single source of truth: the API freezes it onto each new agreement
+ * and the marketing site / new-deal form display it. Who bears it (buyer,
+ * seller or split) is chosen per deal.
+ */
+export const PLATFORM_FEE_BPS = 200;

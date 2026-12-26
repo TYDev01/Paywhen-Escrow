@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { authedFetch } from "@/lib/auth-store";
 import { StateBadge } from "@/components/dashboard/state-badge";
+import { DisputeEvidence } from "@/components/dashboard/dispute-evidence";
 import { AdminFeedback, Pill, fmtDate, fmtDateTime, fmtMoney, useAdmin } from "@/components/admin/admin-core";
 import { notifyError, notifySuccess } from "@/lib/notify";
 
@@ -181,6 +182,13 @@ function DisputeModal({ id, onClose }: { id: string; onClose: () => void }) {
                 Shipment: {d.carrier ?? "—"} · {d.trackingRef ?? "no tracking"} · {d.status.toLowerCase()} · {fmtDate(d.createdAt)}
               </div>
             ))}
+
+            <div className="admin-modal-row" style={{ display: "block" }}>
+              <strong>Evidence</strong>
+              <div style={{ marginTop: 8 }}>
+                <DisputeEvidence disputeId={data.id} canAdd={false} />
+              </div>
+            </div>
 
             <div className="admin-thread">
               {data.messages.map((m) => (

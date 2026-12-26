@@ -2,20 +2,25 @@ import { Injectable, NotFoundException, ForbiddenException, ConflictException } 
 import type { MilestoneStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { lockTransaction } from "../common/tx-state";
+import { SettlementService } from "../settlement/settlement.service";
 
-// Milestones track progress while the money is held. The payment itself is
-// released in full through the escrow release flow (buyer release or the end of
-// the inspection period), never per milestone.
+// Each milestone is paid out on its own: once the buyer approves a delivered
+// stage, that stage's share of the held money is queued for payout (admin
+// approval moves it to the seller's wallet; see SettlementService).
 const ACTIVE_STATES = ["FUNDED", "IN_PROGRESS", "DELIVERED", "INSPECTION"];
 
 @Injectable()
 export class MilestonesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settlement: SettlementService,
+  ) {}
 
   /**
    * Advance a milestone one step: PENDING -> DELIVERED (seller marks it done),
-   * DELIVERED -> RELEASED (buyer approves it). Only while the escrow is funded
-   * and not frozen by a dispute.
+   * DELIVERED -> APPROVED (buyer approves it, which queues that stage's
+   * payout; it becomes RELEASED once the payout is approved). Only while the
+   * escrow is funded and not frozen by a dispute.
    */
   async advance(id: string, userId: string) {
     const found = await this.prisma.milestone.findUnique({
@@ -47,12 +52,15 @@ export class MilestonesService {
         next = "DELIVERED";
       } else if (milestone.status === "DELIVERED") {
         if (!isBuyer) throw new ForbiddenException("Only the buyer can approve a milestone");
-        next = "RELEASED";
+        next = "APPROVED";
       } else {
         throw new ConflictException(`Milestone is ${milestone.status.toLowerCase()} and can’t be advanced`);
       }
 
       const updated = await db.milestone.update({ where: { id }, data: { status: next } });
+      if (next === "APPROVED") {
+        await this.settlement.requestStagePayout(db, tx, milestone);
+      }
       await db.auditLog.create({
         data: { actorId: userId, entityType: "Milestone", entityId: id, action: `milestone.${next.toLowerCase()}` },
       });

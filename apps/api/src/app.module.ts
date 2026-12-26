@@ -15,6 +15,7 @@ import { TransactionsModule } from "./transactions/transactions.module";
 import { MessagesModule } from "./messages/messages.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { MilestonesModule } from "./milestones/milestones.module";
+import { FilesModule } from "./files/files.module";
 import { SupportModule } from "./support/support.module";
 import { AdminModule } from "./admin/admin.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -26,6 +27,7 @@ import { PaymentsModule } from "./payments/payments.module";
 import { LedgerModule } from "./ledger/ledger.module";
 import { HealthModule } from "./health/health.module";
 import { SettlementModule } from "./settlement/settlement.module";
+import { IdempotencyModule } from "./common/idempotency/idempotency.module";
 
 @Module({
   imports: [
@@ -36,6 +38,7 @@ import { SettlementModule } from "./settlement/settlement.module";
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     JwtModule.register({ global: true }),
     PrismaModule,
+    IdempotencyModule,
     AuthModule,
     UsersModule,
     AgreementsModule,
@@ -43,6 +46,7 @@ import { SettlementModule } from "./settlement/settlement.module";
     MessagesModule,
     DisputesModule,
     MilestonesModule,
+    FilesModule,
     SupportModule,
     AdminModule,
     NotificationsModule,

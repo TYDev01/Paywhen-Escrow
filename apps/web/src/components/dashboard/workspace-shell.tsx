@@ -112,8 +112,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    // Come back to this page after signing in (e.g. from an emailed deal link).
+    const loginHref = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     if (!getAccessToken()) {
-      router.replace("/login");
+      router.replace(loginHref);
       return;
     }
 
@@ -123,7 +125,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (request.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {
-          router.replace("/login");
+          router.replace(loginHref);
           return;
         }
         setAccountError(true);

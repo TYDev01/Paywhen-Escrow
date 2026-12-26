@@ -6,6 +6,7 @@ import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { useIdempotencyKey } from "@/lib/idempotency";
 
 export interface WalletDeposit {
   id: string;
@@ -133,6 +134,7 @@ export function FundWalletModal({
   const bank = wallet.fundingMethod === "bank_transfer" ? wallet.bankAccount : null;
   const [amount, setAmount] = useState("");
   const [senderName, setSenderName] = useState("");
+  const idem = useIdempotencyKey();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After a bank-transfer notice is filed: the reference to use and the fresh wallet.
@@ -156,18 +158,24 @@ export function FundWalletModal({
     setError(null);
     try {
       if (bank) {
+        const body = JSON.stringify({ amount: clean, senderName: senderName.trim() });
         const res = await authedFetch<{ reference: string; wallet: Wallet }>("/wallet/deposits", {
           method: "POST",
-          body: JSON.stringify({ amount: clean, senderName: senderName.trim() }),
+          body,
+          headers: idem.headers(`deposits:${body}`),
         });
+        idem.reset();
         setFiled({ reference: res.reference, amount: clean, wallet: res.wallet });
         notifySuccess("Payment reference created", { description: `Use ${res.reference} as your transfer narration.` });
         setBusy(false);
       } else {
+        const body = JSON.stringify({ amount: clean });
         const updated = await authedFetch<Wallet>("/wallet/fund", {
           method: "POST",
-          body: JSON.stringify({ amount: clean }),
+          body,
+          headers: idem.headers(`fund:${body}`),
         });
+        idem.reset();
         notifySuccess("Wallet funded", { description: `${fmtNaira(Math.round(Number(clean) * 100))} added (test money).` });
         onFunded(updated);
       }

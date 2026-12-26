@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { authedFetch } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { WorkspaceIcon } from "@/components/dashboard/workspace-icon";
 import { displayAmount, useTransactions } from "@/components/dashboard/transactions";
 import { notifyError, notifySuccess } from "@/lib/notify";
+import { EVIDENCE_ACCEPT, MAX_EVIDENCE_FILES, checkEvidenceFiles, uploadEvidence } from "@/components/dashboard/dispute-evidence";
 
 interface DisputeSummary {
   id: string;
@@ -41,7 +42,10 @@ export default function DisputesPage() {
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [transactionId, setTransactionId] = useState("");
-  const [category, setCategory] = useState(DISPUTE_REASONS[1]);
+  // No default: people should pick the reason on purpose.
+  const [category, setCategory] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
@@ -56,18 +60,32 @@ export default function DisputesPage() {
 
   async function openDispute(event: FormEvent) {
     event.preventDefault();
-    if (!transactionId || reason.trim().length < 10) {
-      setFeedback({ error: true, message: "Pick a transaction and describe the problem (at least 10 characters)." });
-      return;
+    if (!transactionId) return setFeedback({ error: true, message: "Pick the transaction this is about." });
+    if (!category) return setFeedback({ error: true, message: "Choose what went wrong." });
+    if (reason.trim().length < 10) {
+      return setFeedback({ error: true, message: "Describe the problem (at least 10 characters)." });
     }
     setSubmitting(true);
     setFeedback(null);
     try {
-      await authedFetch("/disputes", { method: "POST", body: JSON.stringify({ transactionId, reason: `${category}: ${reason.trim()}` }) });
+      const dispute = await authedFetch<{ id: string }>("/disputes", {
+        method: "POST",
+        body: JSON.stringify({ transactionId, reason: `${category}: ${reason.trim()}` }),
+      });
+      let evidenceFailed = false;
+      if (files.length) {
+        try {
+          await uploadEvidence(dispute.id, files);
+        } catch (err) {
+          evidenceFailed = true;
+          notifyError(err, "The dispute was opened, but the files couldn’t be uploaded. Add them from the deal page.");
+        }
+      }
       setTransactionId("");
       setReason("");
-      setCategory(DISPUTE_REASONS[1]);
-      notifySuccess("Dispute opened", { description: "The escrow is on hold while we review it." });
+      setCategory("");
+      setFiles([]);
+      if (!evidenceFailed) notifySuccess("Dispute opened", { description: "The escrow is on hold while we review it." });
       setAttempt((v) => v + 1);
     } catch (err) {
       notifyError(err, "Couldn’t open the dispute. Try again.");
@@ -133,6 +151,36 @@ export default function DisputesPage() {
             <textarea id="dispute-reason" rows={3} value={reason} disabled={submitting}
               className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
               placeholder="What happened, and what resolution you want. (At least 10 characters.)" onChange={(e) => setReason(e.target.value)} />
+          </div>
+
+          <div>
+            <span className="block text-sm font-medium text-fg">Evidence <span className="font-normal text-fg-muted">(optional)</span></span>
+            <p className="mt-0.5 text-xs text-fg-muted">Photos, chat screenshots or receipts. Images or PDF, up to 5 MB each, {MAX_EVIDENCE_FILES} files.</p>
+            <input ref={fileInput} type="file" multiple accept={EVIDENCE_ACCEPT} className="sr-only"
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? []);
+                const problem = checkEvidenceFiles(picked, files.length);
+                if (problem) setFeedback({ error: true, message: problem });
+                else setFiles((f) => [...f, ...picked]);
+                e.target.value = "";
+              }} />
+            {files.length > 0 && (
+              <ul className="mt-2 space-y-1.5">
+                {files.map((f, i) => (
+                  <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm">
+                    <span className="truncate">{f.name}</span>
+                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((list) => list.filter((_, idx) => idx !== i))}
+                      className="grid size-7 flex-none place-items-center rounded-md text-fg-muted hover:bg-surface-muted">
+                      <WorkspaceIcon name="close" className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button type="button" variant="outline" size="sm" className="mt-2" disabled={submitting || files.length >= MAX_EVIDENCE_FILES}
+              onClick={() => fileInput.current?.click()}>
+              <WorkspaceIcon name="plus" className="size-4" /> Attach files
+            </Button>
           </div>
 
           <button type="submit" disabled={submitting}

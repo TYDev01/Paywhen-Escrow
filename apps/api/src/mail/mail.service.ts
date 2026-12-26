@@ -31,13 +31,13 @@ export class MailService {
 
   constructor(private readonly config: ConfigService) {}
 
-  async send(message: MailMessage): Promise<void> {
+  /** Send a message. Never throws: resolves to false when it could not be handed over. */
+  async send(message: MailMessage): Promise<boolean> {
     const transport = this.config.get<string>("MAIL_TRANSPORT", "log");
     const from = this.config.get<string>("MAIL_FROM", "Escrow <no-reply@example.com>");
 
     if (transport === "brevo") {
-      await this.sendViaBrevo(message, from);
-      return;
+      return this.sendViaBrevo(message, from);
     }
 
     if (transport === "smtp") {
@@ -51,16 +51,17 @@ export class MailService {
         `From: ${from}\nTo: ${message.to}\nSubject: ${message.subject}\n\n${message.text}\n` +
         `──────────────────────────────────────`,
     );
+    return true;
   }
 
-  private async sendViaBrevo(message: MailMessage, from: string): Promise<void> {
+  private async sendViaBrevo(message: MailMessage, from: string): Promise<boolean> {
     const apiKey = this.config.get<string>("BREVO_API_KEY");
     if (!apiKey) {
       // Env validation requires the key when the transport is brevo, so this is
       // a defensive guard. Log the message rather than drop it silently.
       this.logger.error("MAIL_TRANSPORT=brevo but BREVO_API_KEY is missing; logging the email instead.");
       this.logger.log(`To: ${message.to}\nSubject: ${message.subject}\n\n${message.text}`);
-      return;
+      return false;
     }
 
     const sender = this.parseSender(from);
@@ -69,6 +70,8 @@ export class MailService {
     try {
       const response = await fetch(BREVO_ENDPOINT, {
         method: "POST",
+        // Callers wait for this, so a stalled provider must not hang their request.
+        signal: AbortSignal.timeout(10_000),
         headers: {
           "api-key": apiKey,
           "content-type": "application/json",
@@ -88,17 +91,19 @@ export class MailService {
         this.logger.error(
           `Brevo rejected the email to ${message.to} (HTTP ${response.status}): ${detail}`,
         );
-        return;
+        return false;
       }
 
       const body = (await response.json().catch(() => ({}))) as { messageId?: string };
       this.logger.log(
         `Email sent via Brevo to ${message.to} (subject: "${message.subject}"${body.messageId ? `, messageId: ${body.messageId}` : ""}).`,
       );
+      return true;
     } catch (error) {
       this.logger.error(
         `Failed to send email via Brevo to ${message.to}: ${error instanceof Error ? error.message : String(error)}`,
       );
+      return false;
     }
   }
 

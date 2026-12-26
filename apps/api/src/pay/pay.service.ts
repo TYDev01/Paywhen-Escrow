@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { assertTransition, formatMoney, money, serializeMoney } from "@escrow/core";
 import { PrismaService } from "../prisma/prisma.service";
 import { LedgerService } from "../ledger/ledger.service";
@@ -30,7 +31,11 @@ export class PayService {
     if (!tx) throw new NotFoundException("No escrow found for this link.");
     const ag = tx.agreement;
     const open = ag.buyerId == null;
-    const fundable = tx.state === "DRAFT" || tx.state === "AWAITING_PAYMENT";
+    const pending = tx.state === "PENDING_COUNTERPARTY_ACCEPTANCE";
+    const sellerAccepted = pending && (await this.sellerAccepted(this.prisma, ag));
+    // A deal the buyer created before its seller joined.
+    const noSeller = tx.state === "DRAFT" && ag.sellerId === null;
+    const fundable = (tx.state === "DRAFT" && !noSeller) || tx.state === "AWAITING_PAYMENT" || sellerAccepted;
     const fees = feesForAgreement(ag);
     return {
       reference: tx.reference,
@@ -41,12 +46,26 @@ export class PayService {
       buyerFeeMinor: serializeMoney(fees.buyerFee).amount,
       buyerTotalMinor: serializeMoney(fees.buyerTotal).amount,
       currency: ag.currency,
-      sellerName: ag.seller.displayName,
+      sellerName: ag.seller?.displayName ?? null,
       state: tx.state,
       open,
       payable: fundable && ag.currency === "NGN",
-      alreadyFunded: !fundable,
+      awaitingSeller: noSeller || (pending && !sellerAccepted),
+      alreadyFunded: !fundable && !pending && !noSeller,
     };
+  }
+
+  /** Whether the seller has agreed to the current terms, so only the buyer is left. */
+  private async sellerAccepted(
+    db: Prisma.TransactionClient,
+    ag: { currentVersionId: string | null; sellerId: string | null },
+  ): Promise<boolean> {
+    if (!ag.currentVersionId || !ag.sellerId) return false;
+    const row = await db.agreementAcceptance.findUnique({
+      where: { versionId_userId: { versionId: ag.currentVersionId, userId: ag.sellerId } },
+      select: { id: true },
+    });
+    return row !== null;
   }
 
   /** Claim (if open) and fund an escrow from the caller's NGN wallet. */
@@ -60,11 +79,16 @@ export class PayService {
       if (ag.currency !== "NGN") throw new BadRequestException("Only NGN escrows can be paid from your wallet right now.");
       if (ag.sellerId === user.id) throw new BadRequestException("You can’t pay your own escrow.");
       if (ag.buyerId && ag.buyerId !== user.id) throw new ConflictException("This escrow already has a buyer.");
-      if (tx.state !== "DRAFT" && tx.state !== "AWAITING_PAYMENT") {
+      const pending = tx.state === "PENDING_COUNTERPARTY_ACCEPTANCE";
+      if (!ag.sellerId || (pending && !(await this.sellerAccepted(db, ag)))) {
+        throw new ConflictException("The seller hasn’t accepted this deal yet. You can pay once they do.");
+      }
+      if (tx.state !== "DRAFT" && tx.state !== "AWAITING_PAYMENT" && !pending) {
         throw new ConflictException(`This escrow can’t be paid right now (status: ${tx.state.toLowerCase().replace(/_/g, " ")}).`);
       }
 
-      const seller = await db.user.findUniqueOrThrow({ where: { id: ag.sellerId }, select: { status: true } });
+      const sellerId = ag.sellerId;
+      const seller = await db.user.findUniqueOrThrow({ where: { id: sellerId }, select: { status: true } });
       if (seller.status !== "ACTIVE") {
         throw new ConflictException("This seller’s account is not active, so this escrow can’t be paid.");
       }
@@ -94,6 +118,8 @@ export class PayService {
           { to: "AWAITING_PAYMENT", actorId: user.id, reason: "Both parties accepted the terms" },
         );
       }
+      // A named buyer who pays from the link accepts the seller's terms by paying.
+      if (pending) hops.push({ to: "AWAITING_PAYMENT", actorId: user.id, reason: "Both parties accepted the terms" });
       // AWAITING_PAYMENT -> PAYMENT_PROCESSING -> FUNDED (last hop is ledger-driven).
       assertTransition("PAYMENT_PROCESSING", "FUNDED", { systemTriggered: true });
       hops.push(
@@ -124,7 +150,7 @@ export class PayService {
 
       const amountLabel = formatMoney(money(ag.amountMinor, "NGN"));
       const totalLabel = formatMoney(money(total, "NGN"));
-      await this.notifications.notify(ag.sellerId, {
+      await this.notifications.notify(sellerId, {
         type: "escrow.funded",
         title: "Escrow funded",
         body: `"${ag.title}" has been funded (${amountLabel}). You can begin delivery.`,

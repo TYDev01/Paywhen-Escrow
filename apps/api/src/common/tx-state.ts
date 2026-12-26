@@ -1,4 +1,4 @@
-import { NotFoundException } from "@nestjs/common";
+import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { assertTransition, type TransactionState } from "@escrow/core";
 
@@ -21,6 +21,15 @@ export async function lockTransactionByReference(db: Prisma.TransactionClient, r
   const rows = await db.$queryRaw<{ id: string }[]>`SELECT id FROM "Transaction" WHERE reference = ${reference} FOR UPDATE`;
   if (rows.length === 0) return null;
   return lockTransaction(db, rows[0]!.id);
+}
+
+/**
+ * The deal's seller. Deals created by a buyer have none until a seller joins,
+ * and money must never move on one of those.
+ */
+export function requireSellerId(agreement: { sellerId: string | null }): string {
+  if (!agreement.sellerId) throw new ConflictException("This escrow has no seller yet.");
+  return agreement.sellerId;
 }
 
 /**

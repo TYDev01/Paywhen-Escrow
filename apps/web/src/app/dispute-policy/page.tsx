@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { MarketingShell, PageHeader, Prose, LegalNotice } from "@/components/marketing/shell";
+import { MarketingShell, PageHero, Prose, LegalNotice } from "@/components/marketing/shell";
 
 export const metadata: Metadata = { title: "Dispute Policy" };
 
 export default function DisputePolicyPage() {
   return (
     <MarketingShell>
-      <PageHeader category="Legal" title="Dispute Policy" />
+      <PageHero label="Legal" title="Dispute Policy" />
       <Prose>
         <LegalNotice />
         <h2>Opening a dispute</h2>

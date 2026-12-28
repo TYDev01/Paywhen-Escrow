@@ -1,7 +1,6 @@
 "use client";
 
 import * as Accordion from "@radix-ui/react-accordion";
-import { Container } from "@/components/ui/container";
 
 const faqs = [
   {
@@ -28,36 +27,23 @@ const faqs = [
 
 export function Faq() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="editorial-faq scroll-mt-4">
-      <Container className="grid gap-8 md:grid-cols-[0.8fr_1.2fr] md:gap-12">
-        <h2 id="faq-title" className="editorial-title max-w-[12ch] !text-[clamp(2.5rem,5.7vw,5.5rem)]">
-          Frequently asked questions
-        </h2>
-
-        <Accordion.Root type="single" collapsible className="divide-y divide-border border-y border-border">
-          {faqs.map((item, i) => (
-            <Accordion.Item
-              key={i}
-              value={`item-${i}`}
-            >
-              <Accordion.Header>
-                <Accordion.Trigger className="group flex w-full items-center justify-between gap-4 px-1 py-4 text-left font-semibold hover:text-primary">
-                  {item.q}
-                  <span
-                    aria-hidden
-                    className="grid size-9 shrink-0 place-items-center rounded-md border border-border text-xl text-primary transition-transform duration-200 group-data-[state=open]:rotate-45"
-                  >
-                    +
-                  </span>
+    <section id="faq" aria-labelledby="faq-title" style={{ background: "#f5f5f7", color: "#1d1d1f", padding: "96px 24px 140px" }}>
+      <h2 id="faq-title" className="sr-only">Frequently asked questions</h2>
+      <Accordion.Root type="single" collapsible defaultValue="item-0" className="lp-faq">
+        {faqs.map((item, i) => (
+          <Accordion.Item key={item.q} value={`item-${i}`}>
+            <Accordion.Header asChild>
+              <h3>
+                <Accordion.Trigger>
+                  <span>{item.q}</span>
+                  <span aria-hidden="true" className="lp-faq-icon">+</span>
                 </Accordion.Trigger>
-              </Accordion.Header>
-              <Accordion.Content className="overflow-hidden data-[state=closed]:animate-none">
-                <p className="max-w-[65ch] px-1 pb-5 pr-8 text-base leading-relaxed text-fg-muted">{item.a}</p>
-              </Accordion.Content>
-            </Accordion.Item>
-          ))}
-        </Accordion.Root>
-      </Container>
+              </h3>
+            </Accordion.Header>
+            <Accordion.Content><p>{item.a}</p></Accordion.Content>
+          </Accordion.Item>
+        ))}
+      </Accordion.Root>
     </section>
   );
 }

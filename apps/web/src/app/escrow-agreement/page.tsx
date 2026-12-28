@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { MarketingShell, PageHeader, Prose, LegalNotice } from "@/components/marketing/shell";
+import { MarketingShell, PageHero, Prose, LegalNotice } from "@/components/marketing/shell";
 
 export const metadata: Metadata = { title: "Escrow Agreement" };
 
 export default function EscrowAgreementPage() {
   return (
     <MarketingShell>
-      <PageHeader category="Legal" title="Escrow Agreement" />
+      <PageHero label="Legal" title="Escrow Agreement" />
       <Prose>
         <LegalNotice />
         <h2>Parties and scope</h2>

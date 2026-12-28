@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { MarketingShell, PageHeader, Prose, LegalNotice } from "@/components/marketing/shell";
+import { MarketingShell, PageHero, Prose, LegalNotice } from "@/components/marketing/shell";
 
 export const metadata: Metadata = { title: "Refund Policy" };
 
 export default function RefundPolicyPage() {
   return (
     <MarketingShell>
-      <PageHeader category="Legal" title="Refund Policy" />
+      <PageHero label="Legal" title="Refund Policy" />
       <Prose>
         <LegalNotice />
         <h2>When refunds apply</h2>

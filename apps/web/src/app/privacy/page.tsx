@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { MarketingShell, PageHeader, Prose, LegalNotice } from "@/components/marketing/shell";
+import { MarketingShell, PageHero, Prose, LegalNotice } from "@/components/marketing/shell";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
 export default function PrivacyPage() {
   return (
     <MarketingShell>
-      <PageHeader category="Legal" title="Privacy Policy" />
+      <PageHero label="Legal" title="Privacy Policy" />
       <Prose>
         <LegalNotice />
         <h2>Information we collect</h2>

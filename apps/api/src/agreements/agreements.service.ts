@@ -176,6 +176,7 @@ export class AgreementsService {
           buyerId,
           sellerId,
           invitedSellerEmail: sellerId ? null : email,
+          invitedBuyerEmail: buyerId ? null : email,
           amountMinor: amount.amount,
           currency: amount.currency,
           feePayer: dto.feePayer,
@@ -585,6 +586,12 @@ export class AgreementsService {
         data: { invitedSellerEmail: email },
       });
       if (count === 0) throw new ConflictException("This escrow already has a seller.");
+    } else {
+      // Lists the deal in this person's account, now or once they sign up.
+      await this.prisma.escrowAgreement.updateMany({
+        where: { id: ag.id, buyerId: null },
+        data: { invitedBuyerEmail: email },
+      });
     }
     await this.sendInvitation({
       agreement: ag,
@@ -655,7 +662,7 @@ export class AgreementsService {
           { label: "Payment ID", value: tx.reference },
         ],
         button: {
-          label: toBuyer ? (inviteeId ? "Log in and pay" : "Create an account and pay") : "Review the deal",
+          label: toBuyer ? "Proceed" : "Review the deal",
           url: link,
         },
         footnote: toBuyer

@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { register as registerUser } from "@/lib/auth-store";
+import { rememberAfterVerify } from "@/lib/after-verify";
 import { safeNext } from "@/lib/safe-next";
 import { PwysAuthShell } from "@/components/pwys/pwys-auth-shell";
 import { PwysInput, PwysField } from "@/components/pwys/pwys-form";
@@ -85,7 +86,9 @@ export default function RegisterPage() {
         id: "register",
         description: `We’ve sent a confirmation link to ${values.email.trim()}.`,
       });
-      router.push(next ?? "/dashboard");
+      // Wait there for the emailed link, then carry on to where they were going.
+      rememberAfterVerify(next);
+      router.push("/check-email");
     } catch (err) {
       notifyError(err, "Couldn’t create your account. Try again.", { id: "register" });
     }
@@ -94,7 +97,7 @@ export default function RegisterPage() {
   return (
     <PwysAuthShell title="Create your account" description="Create escrow agreements and manage them in one place.">
 
-      <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
+      <form method="post" onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
         {fields.map(({ name, label, type, autoComplete, description, placeholder }) => {
           const isPassword = type === "password";
           const isVisible = isPassword && visiblePasswords[name] === true;

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { formatMoney, deserializeMoney, isCurrencyCode } from "@escrow/core";
+import { confirmAction } from "@/lib/confirm";
 import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
-import { notifyError, notifySuccess } from "@/lib/notify";
+import { RequestAlert } from "@/components/ui/request-alert";
+import { isReminder, notifyError, notifySuccess } from "@/lib/notify";
 import { useIdempotencyKey } from "@/lib/idempotency";
 
 interface PaySummary {
@@ -42,7 +44,7 @@ export default function PayPage() {
   const [authed, setAuthed] = useState(false);
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reminder: boolean } | null>(null);
   const [insufficient, setInsufficient] = useState(false);
 
   const load = useCallback(() => {
@@ -58,6 +60,11 @@ export default function PayPage() {
   }, [load]);
 
   async function pay() {
+    if (!summary) return;
+    if (!(await confirmAction({
+      title: "Pay into escrow?",
+      body: `${fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)} will leave your wallet and be held safely until you confirm delivery.`,
+    }))) return;
     setPaying(true);
     setError(null);
     setInsufficient(false);
@@ -77,7 +84,7 @@ export default function PayPage() {
       }
       if (/insufficient/i.test(msg)) setInsufficient(true);
       // Kept inline too: it carries the next step (fund wallet / try again).
-      setError(notifyError(err, "Couldn’t complete the payment."));
+      setError({ message: notifyError(err, "Couldn’t complete the payment."), reminder: isReminder(err) });
       setPaying(false);
     }
   }
@@ -135,7 +142,7 @@ export default function PayPage() {
                 </p>
               ) : error ? (
                 <div className="mt-5 space-y-3">
-                  <p className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{error}</p>
+                  <RequestAlert {...error} />
                   {insufficient ? (
                     <Button asChild className="w-full"><Link href="/dashboard/wallet">Fund your wallet</Link></Button>
                   ) : (
@@ -147,9 +154,12 @@ export default function PayPage() {
                   {paying ? "Processing payment…" : `Pay ${fmt(summary.buyerTotalMinor ?? summary.amountMinor, summary.currency)}`}
                 </Button>
               ) : (
-                <div className="mt-5 space-y-2">
+                <div className="mt-5 space-y-3">
                   <Button asChild className="w-full"><Link href={loginHref}>Log in to pay</Link></Button>
-                  <Button asChild variant="outline" className="w-full"><Link href={registerHref}>Create an account to pay</Link></Button>
+                  <p className="text-center text-sm text-fg-muted">
+                    New here?{" "}
+                    <Link href={registerHref} className="font-semibold text-fg underline underline-offset-4 hover:no-underline">Create an account</Link>
+                  </p>
                 </div>
               )}
 

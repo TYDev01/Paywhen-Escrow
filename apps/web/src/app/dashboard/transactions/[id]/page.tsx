@@ -3,11 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { StateBadge, stateLabel } from "@/components/dashboard/state-badge";
 import { displayAmount } from "@/components/dashboard/transactions";
+import { DealCard, dealCardClass } from "@/components/dashboard/deal-card";
 import { DeliverySection } from "@/components/dashboard/delivery-section";
 import { DisputeEvidence } from "@/components/dashboard/dispute-evidence";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -90,6 +92,8 @@ const CLOSED_STATES = [
   "RELEASE_PENDING", "RELEASE_PROCESSING", "COMPLETED",
   "REFUND_PENDING", "REFUND_PROCESSING", "REFUNDED", "CANCELLED", "EXPIRED",
 ];
+// Deals that ended without a payout have no progress left to show.
+const STOPPED_STATES = ["REFUND_PENDING", "REFUND_PROCESSING", "REFUNDED", "CANCELLED", "EXPIRED"];
 const PRE_FUNDING_STATES = ["DRAFT", "PENDING_COUNTERPARTY_ACCEPTANCE", "AWAITING_PAYMENT"];
 
 // Plain-language status for states where the next step is someone else's.
@@ -167,6 +171,10 @@ export default function TransactionDetailPage() {
 
   const accept = async () => {
     if (!tx) return;
+    if (!(await confirmAction({
+      title: "Accept these terms?",
+      body: `You agree to “${tx.agreement.title}” for ${displayAmount(tx.agreement.amountMinor, tx.agreement.currency)}.`,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -200,7 +208,10 @@ export default function TransactionDetailPage() {
 
   const advanceMilestone = async (m: Milestone) => {
     if (m.status === "DELIVERED") {
-      const ok = window.confirm(`Approve "${m.title}"? Its share of the payment will be paid out to the seller. This can’t be undone.`);
+      const ok = await confirmAction({
+        title: `Approve “${m.title}”?`,
+        body: `${displayAmount(m.amountMinor, tx?.agreement.currency ?? "NGN")} is this stage’s share. It will be paid out to the seller, and this can’t be undone.`,
+      });
       if (!ok) return;
     }
     const id = m.id;
@@ -239,6 +250,10 @@ export default function TransactionDetailPage() {
   // The buyer pays from their wallet (the same flow as the payment link).
   const fund = async () => {
     if (!tx) return;
+    if (!(await confirmAction({
+      title: "Pay into escrow?",
+      body: `${displayAmount(tx.fees?.buyerTotalMinor ?? tx.agreement.amountMinor, tx.agreement.currency)} will leave your wallet and be held safely until you confirm delivery.`,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -259,10 +274,11 @@ export default function TransactionDetailPage() {
   const cancel = async () => {
     if (!tx) return;
     const funded = !PRE_FUNDING_STATES.includes(tx.state);
-    const question = funded
-      ? "Cancel this escrow and refund the buyer in full? This can’t be undone."
-      : "Cancel this escrow? This can’t be undone.";
-    if (!window.confirm(question)) return;
+    if (!(await confirmAction({
+      title: "Cancel this escrow?",
+      body: funded ? "The buyer is refunded in full. This can’t be undone." : "This can’t be undone.",
+      danger: true,
+    }))) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -307,276 +323,282 @@ export default function TransactionDetailPage() {
   const canPayByLink =
     (tx.state === "DRAFT" && !noSeller) || tx.state === "AWAITING_PAYMENT" || (pendingAcceptance && createdBySeller);
   const dealClosed = CLOSED_STATES.includes(tx.state);
+  const note = stateNote(tx.state, tx.viewerRole);
+  const canCancel =
+    PRE_FUNDING_STATES.includes(tx.state) || (isSeller && (tx.state === "FUNDED" || tx.state === "IN_PROGRESS"));
   const requirements = tx.agreement.requirements ?? [];
   const requirementsMet = requirements.filter((r) => r.status === "MET").length;
 
   return (
-    <Container className="workspace-content max-w-4xl">
-      <Link href="/dashboard/transactions" className="workspace-text-link">
-        Back to transaction history
-      </Link>
+    <Container className="workspace-content">
+      <div className="mx-auto max-w-6xl space-y-5">
+        <Link href="/dashboard/transactions" className="workspace-text-link">
+          Back to transaction history
+        </Link>
 
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="break-words font-display text-3xl font-bold tracking-tight sm:text-4xl">{tx.agreement.title}</h1>
-          <p className="mt-1 text-sm text-fg-muted">{tx.reference}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/dashboard/transactions/${tx.id}/chat`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-black px-3.5 py-2 text-sm font-semibold text-primary transition active:scale-95"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.2A8 8 0 1 1 21 12z" />
-            </svg>
-            Message
-          </Link>
-          <StateBadge state={tx.state} />
-        </div>
-      </div>
-
-      {/* Before payment, whoever is waiting on the other party gets a link to share. */}
-      {isSeller && canPayByLink && (
-        <div className="mt-6"><EscrowShareCard reference={tx.reference} canInvite={tx.state === "DRAFT"} /></div>
-      )}
-      {!isSeller && pendingAcceptance && !createdBySeller && (
-        <div className="mt-6"><EscrowShareCard reference={tx.reference} sellerPath={`/dashboard/transactions/${tx.id}`} canInvite={false} /></div>
-      )}
-      {!isSeller && noSeller && (
-        <div className="mt-6"><EscrowShareCard reference={tx.reference} sellerPath={`/deal/${tx.reference}`} /></div>
-      )}
-
-      {/* One summary card instead of a grid of fee tiles: reads top to bottom
-          as the money flows, and stays short on phones. */}
-      <section aria-label="Payment summary" className="mt-6 rounded-2xl border border-border bg-surface p-5">
-        <dl className="space-y-2.5 text-sm">
-          <SummaryRow label="Amount" value={amount} />
-          {tx.fees && (
-            <>
-              <SummaryRow
-                label={`Platform fee (${FEE_PAYER_LABEL[tx.agreement.feePayer] ?? tx.agreement.feePayer.toLowerCase()})`}
-                value={displayAmount(tx.fees.platformFeeMinor, tx.agreement.currency)}
-                muted
-              />
-              <SummaryRow label="Buyer pays" value={displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency)} />
-              <div className="border-t border-border pt-2.5">
-                <SummaryRow label="Seller receives" value={displayAmount(tx.fees.sellerPayoutMinor, tx.agreement.currency)} strong />
-              </div>
-            </>
-          )}
-        </dl>
-        <p className="mt-3 text-xs text-fg-muted">Category: {tx.agreement.category}</p>
-      </section>
-
-      {stateNote(tx.state, tx.viewerRole) && (
-        <p role="status" className="mt-4 rounded-md border border-border bg-surface px-3 py-2.5 text-sm text-fg-muted">
-          {stateNote(tx.state, tx.viewerRole)}
-        </p>
-      )}
-
-      <ProgressTracker state={tx.state} />
-
-      {/* Deal chat preview */}
-      <Link
-        href={`/dashboard/transactions/${tx.id}/chat`}
-        className="mt-6 flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 transition hover:border-fg"
-      >
-        <span className="grid size-11 flex-none place-items-center rounded-2xl bg-black text-primary">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.2A8 8 0 1 1 21 12z" />
-          </svg>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center justify-between gap-2">
-            <span className="text-sm font-semibold">Deal chat</span>
-            {lastMessage && (
-              <span className="flex-none text-xs text-fg-muted">
-                {new Date(lastMessage.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </span>
-            )}
-          </span>
-          {lastMessage ? (
-            <span className="mt-0.5 block truncate text-sm text-fg-muted">
-              <span className="font-medium text-fg">{lastMessage.mine ? "You" : lastMessage.authorName}:</span> {lastMessage.body}
-            </span>
-          ) : (
-            <span className="mt-0.5 block text-sm text-fg-muted">No messages yet — start the conversation.</span>
-          )}
-        </span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-fg-muted">
-          <path d="M9 18l6-6-6-6" />
-        </svg>
-      </Link>
-
-      <div className="mt-6 rounded-lg border border-border bg-surface p-5">
-        <h2 className="text-sm font-semibold">Description</h2>
-        <p className="mt-2 text-sm text-fg-muted">{tx.agreement.description || "No description."}</p>
-        {images.length > 0 && (
-          <>
-            <h3 className="mt-4 text-sm font-semibold">Photos</h3>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {images.map((img) => (
-                <button key={img.id} type="button" onClick={() => setZoomed(img)} aria-label={`View ${img.fileName}`}
-                  className="overflow-hidden rounded-lg border border-border transition hover:border-fg">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.dataUrl} alt={img.fileName} className="size-20 object-cover sm:size-24" />
-                </button>
-              ))}
+        {/* What the deal is, where it stands, and what to do next. */}
+        <header className={`${dealCardClass} overflow-hidden`}>
+          <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
+            <div className="min-w-0">
+              <h1 className="break-words font-display text-2xl font-bold tracking-tight sm:text-3xl">{tx.agreement.title}</h1>
+              <p className="mt-1 text-sm text-fg-muted">{tx.reference}</p>
             </div>
-          </>
-        )}
-      </div>
-
-      {zoomed && (
-        <div role="dialog" aria-modal="true" aria-label={zoomed.fileName} onClick={() => setZoomed(null)}
-          className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={zoomed.dataUrl} alt={zoomed.fileName} className="max-h-full max-w-full rounded-lg" />
-        </div>
-      )}
-
-      {requirements.length > 0 && (
-        <section className="mt-6 rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-bold">Requirements</h2>
-            <span className="tabular-nums text-sm text-fg-muted">{requirementsMet}/{requirements.length} met</span>
+            <StateBadge state={tx.state} />
           </div>
-          <p className="mt-1 text-sm text-fg-muted">
-            {isSeller
-              ? "What the buyer needs. Mark each one as you deliver it."
-              : "What you asked for. The seller marks each as they deliver."}
-          </p>
-          <ul className="mt-4 space-y-2.5">
-            {requirements.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-bg p-3.5">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{r.title}</p>
-                  {r.detail && <p className="mt-0.5 text-sm text-fg-muted">{r.detail}</p>}
+          {!STOPPED_STATES.includes(tx.state) && <ProgressTracker state={tx.state} />}
+          {(note || notice || canCancel) && (
+            <div className="space-y-4 border-t border-border p-5 sm:px-6">
+              {note && <p role="status" className="text-sm text-fg-muted">{note}</p>}
+              {notice && (
+                <div role="status" className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-fg-muted">
+                  {notice}
                 </div>
-                <div className="flex flex-none items-center gap-2">
-                  {isSeller && !dealClosed ? (
+              )}
+              {canCancel && (
+                <div className="flex flex-wrap gap-3">
+                  {tx.state === "PENDING_COUNTERPARTY_ACCEPTANCE" && (
+                    <Button onClick={accept} disabled={busy}>
+                      {busy ? "Working…" : "Accept terms"}
+                    </Button>
+                  )}
+                  {tx.state === "AWAITING_PAYMENT" && !isSeller && (
+                    <Button onClick={fund} disabled={busy}>
+                      {busy ? "Working…" : `Pay ${tx.fees ? displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency) : amount} from wallet`}
+                    </Button>
+                  )}
+                  {canCancel && (
+                    <Button variant="outline" onClick={cancel} disabled={busy}>
+                      {PRE_FUNDING_STATES.includes(tx.state) ? "Cancel escrow" : "Cancel and refund buyer"}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </header>
+
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <aside className="grid min-w-0 items-start gap-5 md:grid-cols-2 xl:col-start-2 xl:row-start-1 xl:grid-cols-1">
+            <DealCard title="Payment">
+              <div className="mt-4">
+                <dl className="space-y-2.5 text-sm">
+                  <SummaryRow label="Amount" value={amount} />
+                  {tx.fees && (
                     <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-pressed={r.status === "MET"}
-                        onClick={() => setRequirement(r.id, r.status === "MET" ? "PENDING" : "MET")}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
-                          r.status === "MET" ? "bg-success text-white" : "border border-border text-fg hover:bg-surface-muted"
-                        }`}
-                      >
-                        Met
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-pressed={r.status === "DECLINED"}
-                        onClick={() => setRequirement(r.id, r.status === "DECLINED" ? "PENDING" : "DECLINED")}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
-                          r.status === "DECLINED" ? "bg-danger text-white" : "border border-border text-fg hover:bg-surface-muted"
-                        }`}
-                      >
-                        Can&apos;t do
-                      </button>
+                      <SummaryRow
+                        label={`Platform fee (${FEE_PAYER_LABEL[tx.agreement.feePayer] ?? tx.agreement.feePayer.toLowerCase()})`}
+                        value={displayAmount(tx.fees.platformFeeMinor, tx.agreement.currency)}
+                        muted
+                      />
+                      <SummaryRow label="Buyer pays" value={displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency)} />
+                      <div className="border-t border-border pt-2.5">
+                        <SummaryRow label="Seller receives" value={displayAmount(tx.fees.sellerPayoutMinor, tx.agreement.currency)} strong />
+                      </div>
                     </>
-                  ) : (
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${requirementTone[r.status]}`}>
-                      {requirementLabel[r.status]}
+                  )}
+                </dl>
+              </div>
+            </DealCard>
+            {/* Deal chat preview */}
+            <Link
+              href={`/dashboard/transactions/${tx.id}/chat`}
+              className={`${dealCardClass} flex items-center gap-3 p-4 transition hover:border-fg`}
+            >
+              <span className="grid size-11 flex-none place-items-center rounded-2xl bg-black text-primary">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.2A8 8 0 1 1 21 12z" />
+                </svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">Deal chat</span>
+                  {lastMessage && (
+                    <span className="flex-none text-xs text-fg-muted">
+                      {new Date(lastMessage.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                     </span>
                   )}
+                </span>
+                {lastMessage ? (
+                  <span className="mt-0.5 block truncate text-sm text-fg-muted">
+                    <span className="font-medium text-fg">{lastMessage.mine ? "You" : lastMessage.authorName}:</span> {lastMessage.body}
+                  </span>
+                ) : (
+                  <span className="mt-0.5 block text-sm text-fg-muted">No messages yet — start the conversation.</span>
+                )}
+              </span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-fg-muted">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </Link>
+          </aside>
+
+          <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-1">
+            {/* Before payment, whoever is waiting on the other party gets a link to share. */}
+            {isSeller && canPayByLink && (
+              <EscrowShareCard reference={tx.reference} canInvite={tx.state === "DRAFT"} />
+            )}
+            {!isSeller && pendingAcceptance && !createdBySeller && (
+              <EscrowShareCard reference={tx.reference} sellerPath={`/dashboard/transactions/${tx.id}`} canInvite={false} />
+            )}
+            {!isSeller && noSeller && (
+              <EscrowShareCard reference={tx.reference} sellerPath={`/deal/${tx.reference}`} />
+            )}
+
+            <DealCard title="Details" meta={<span className="text-sm text-fg-muted">{tx.agreement.category}</span>}>
+              <p className="mt-2 whitespace-pre-line break-words text-sm text-fg-muted">{tx.agreement.description || "No description."}</p>
+              {images.length > 0 && (
+                <>
+                  <h3 className="mt-4 text-sm font-semibold">Photos</h3>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {images.map((img) => (
+                      <button key={img.id} type="button" onClick={() => setZoomed(img)} aria-label={`View ${img.fileName}`}
+                        className="overflow-hidden rounded-lg border border-border transition hover:border-fg">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={img.dataUrl} alt={img.fileName} className="size-20 object-cover sm:size-24" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </DealCard>
+
+            {requirements.length > 0 && (
+              <DealCard
+                title="Requirements"
+                meta={<span className="tabular-nums text-sm text-fg-muted">{requirementsMet}/{requirements.length} met</span>}
+              >
+                <p className="mt-1 text-sm text-fg-muted">
+                  {isSeller
+                    ? "What the buyer needs. Mark each one as you deliver it."
+                    : "What you asked for. The seller marks each as they deliver."}
+                </p>
+                <ul className="mt-4 divide-y divide-border">
+                  {requirements.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{r.title}</p>
+                        {r.detail && <p className="mt-0.5 text-sm text-fg-muted">{r.detail}</p>}
+                      </div>
+                      <div className="flex flex-none items-center gap-2">
+                        {isSeller && !dealClosed ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              aria-pressed={r.status === "MET"}
+                              onClick={() => setRequirement(r.id, r.status === "MET" ? "PENDING" : "MET")}
+                              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                                r.status === "MET" ? "bg-success text-white" : "border border-border text-fg hover:bg-surface-muted"
+                              }`}
+                            >
+                              Met
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              aria-pressed={r.status === "DECLINED"}
+                              onClick={() => setRequirement(r.id, r.status === "DECLINED" ? "PENDING" : "DECLINED")}
+                              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
+                                r.status === "DECLINED" ? "bg-danger text-white" : "border border-border text-fg hover:bg-surface-muted"
+                              }`}
+                            >
+                              Can&apos;t do
+                            </button>
+                          </>
+                        ) : (
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${requirementTone[r.status]}`}>
+                            {requirementLabel[r.status]}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </DealCard>
+            )}
+
+            {tx.agreement.payoutType === "MILESTONES" && tx.agreement.milestones.length > 0 && (
+              <DealCard title="Milestones">
+                <p className="mt-1 text-sm text-fg-muted">
+                  {isSeller
+                    ? "Mark each stage delivered. When the buyer approves it, that stage’s payment (minus its share of the fee) is paid to your wallet."
+                    : "The seller marks each stage delivered. When you approve a stage, its share of the payment is paid out to the seller."}
+                </p>
+                <ol className="mt-4 divide-y divide-border">
+                  {tx.agreement.milestones.map((m, i) => (
+                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="font-semibold">{i + 1}. {m.title}</p>
+                        <p className="text-sm tabular-nums text-fg-muted">{displayAmount(m.amountMinor, tx.agreement.currency)}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{milestoneLabel[m.status]}</span>
+                        {m.status === "PENDING" && isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
+                          <Button size="sm" variant="outline" onClick={() => advanceMilestone(m)} disabled={busy}>Mark delivered</Button>
+                        )}
+                        {m.status === "DELIVERED" && !isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
+                          <Button size="sm" onClick={() => advanceMilestone(m)} disabled={busy}>Approve and pay</Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </DealCard>
+            )}
+
+            <DeliverySection transactionId={tx.id} onChanged={() => { void load(); }} />
+
+            {dispute && (
+              <DealCard title="Dispute evidence">
+                <p className="mt-1 text-sm text-fg-muted">
+                  {["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)
+                    ? "Photos, chat screenshots and receipts help the dispute team decide. Both sides can see what’s added."
+                    : "Files shared during the dispute."}
+                </p>
+                <div className="mt-4">
+                  <DisputeEvidence disputeId={dispute.id} canAdd={["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)} />
                 </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </DealCard>
+            )}
 
-      {notice && (
-        <div role="status" className="mt-6 rounded-md border border-warning/30 bg-warning/10 px-3 py-2.5 text-sm text-fg-muted">
-          {notice}
+            {/* The full log is rarely needed, so it stays folded. */}
+            <details className={`${dealCardClass} group`}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[1.25rem] p-5 sm:px-6 [&::-webkit-details-marker]:hidden">
+                <h2 className="font-display text-lg font-bold">Activity history</h2>
+                <span className="flex items-center gap-2 text-sm text-fg-muted">
+                  {tx.stateHistory.length} {tx.stateHistory.length === 1 ? "update" : "updates"}
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="transition-transform group-open:rotate-180">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </span>
+              </summary>
+              <ol className="mx-5 mb-5 space-y-4 border-l sm:mx-6 sm:mb-6 border-border pl-5">
+                {tx.stateHistory.map((h) => (
+                  <li key={h.id} className="relative">
+                    <span aria-hidden="true" className="absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-primary bg-surface" />
+                    <p className="text-sm font-medium">
+                      {h.fromState ? `${stateLabel(h.fromState)} → ` : ""}
+                      {stateLabel(h.toState)}
+                    </p>
+                    {h.reason && <p className="text-sm text-fg-muted">{h.reason}</p>}
+                    <p className="mt-0.5 text-xs text-fg-muted">
+                      {new Date(h.createdAt).toLocaleString()}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          </div>
         </div>
-      )}
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        {tx.state === "PENDING_COUNTERPARTY_ACCEPTANCE" && (
-          <Button onClick={accept} disabled={busy}>
-            {busy ? "Working…" : "Accept terms"}
-          </Button>
-        )}
-        {tx.state === "AWAITING_PAYMENT" && !isSeller && (
-          <Button onClick={fund} disabled={busy}>
-            {busy ? "Working…" : `Pay ${tx.fees ? displayAmount(tx.fees.buyerTotalMinor, tx.agreement.currency) : amount} from wallet`}
-          </Button>
-        )}
-        {(PRE_FUNDING_STATES.includes(tx.state) || (isSeller && (tx.state === "FUNDED" || tx.state === "IN_PROGRESS"))) && (
-          <Button variant="outline" onClick={cancel} disabled={busy}>
-            {PRE_FUNDING_STATES.includes(tx.state) ? "Cancel escrow" : "Cancel and refund buyer"}
-          </Button>
+        {zoomed && (
+          <div role="dialog" aria-modal="true" aria-label={zoomed.fileName} onClick={() => setZoomed(null)}
+            className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={zoomed.dataUrl} alt={zoomed.fileName} className="max-h-full max-w-full rounded-lg" />
+          </div>
         )}
       </div>
-
-      {tx.agreement.payoutType === "MILESTONES" && tx.agreement.milestones.length > 0 && (
-        <section className="mt-8">
-          <h2 className="font-display text-xl font-bold">Milestones</h2>
-          <p className="mt-1 text-sm text-fg-muted">
-            {isSeller
-              ? "Mark each stage delivered. When the buyer approves it, that stage’s payment (minus its share of the fee) is paid to your wallet."
-              : "The seller marks each stage delivered. When you approve a stage, its share of the payment is paid out to the seller."}
-          </p>
-          <ol className="mt-4 space-y-3">
-            {tx.agreement.milestones.map((m, i) => (
-              <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4">
-                <div className="min-w-0">
-                  <p className="font-semibold">{i + 1}. {m.title}</p>
-                  <p className="text-sm tabular-nums text-fg-muted">{displayAmount(m.amountMinor, tx.agreement.currency)}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${milestoneTone[m.status]}`}>{milestoneLabel[m.status]}</span>
-                  {m.status === "PENDING" && isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
-                    <Button size="sm" variant="outline" onClick={() => advanceMilestone(m)} disabled={busy}>Mark delivered</Button>
-                  )}
-                  {m.status === "DELIVERED" && !isSeller && MILESTONE_ACTIVE.includes(tx.state) && (
-                    <Button size="sm" onClick={() => advanceMilestone(m)} disabled={busy}>Approve and pay</Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {dispute && (
-        <section className="mt-8 rounded-lg border border-border bg-surface p-5">
-          <h2 className="font-display text-lg font-bold">Dispute evidence</h2>
-          <p className="mt-1 text-sm text-fg-muted">
-            {["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)
-              ? "Photos, chat screenshots and receipts help the dispute team decide. Both sides can see what’s added."
-              : "Files shared during the dispute."}
-          </p>
-          <div className="mt-4">
-            <DisputeEvidence disputeId={dispute.id} canAdd={["OPEN", "IN_REVIEW", "APPEALED"].includes(dispute.status)} />
-          </div>
-        </section>
-      )}
-
-      <DeliverySection transactionId={tx.id} onChanged={() => { void load(); }} />
-
-      <h2 className="mt-10 font-display text-xl font-bold">Activity history</h2>
-      <ol className="mt-4 space-y-4 border-l border-border pl-5">
-        {tx.stateHistory.map((h) => (
-          <li key={h.id} className="relative">
-            <span aria-hidden="true" className="absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-primary bg-bg" />
-            <p className="text-sm font-medium">
-              {h.fromState ? `${stateLabel(h.fromState)} → ` : ""}
-              {stateLabel(h.toState)}
-            </p>
-            {h.reason && <p className="text-sm text-fg-muted">{h.reason}</p>}
-            <p className="mt-0.5 text-xs text-fg-muted">
-              {new Date(h.createdAt).toLocaleString()}
-            </p>
-          </li>
-        ))}
-      </ol>
     </Container>
   );
 }
@@ -613,52 +635,45 @@ function trackerStage(state: string): number {
 function ProgressTracker({ state }: { state: string }) {
   const disputed = state === "DISPUTED";
   const stage = trackerStage(state);
-  const doneCount = Math.min(stage, TRACKER_STEPS.length);
+  const total = TRACKER_STEPS.length;
 
   return (
-    <section className="workspace-panel mt-6">
-      <div className="workspace-panel-body">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-bold">Progress</h2>
-          {disputed && (
-            <span className="rounded-full bg-warning/15 px-2.5 py-1 text-xs font-semibold text-warning">In dispute</span>
-          )}
-        </div>
-        <div className="relative">
-          <div aria-hidden className="absolute left-[15px] top-4 bottom-4 w-0.5 rounded bg-surface-muted" />
-          <div
-            aria-hidden
-            className="absolute left-[15px] top-4 w-0.5 rounded bg-fg transition-[height] duration-700"
-            style={{ height: `${doneCount * 64}px` }}
-          />
-          {TRACKER_STEPS.map((title, i) => {
-            const done = i < stage;
-            const active = i === stage && stage < TRACKER_STEPS.length && !disputed;
-            const released = done && i === TRACKER_STEPS.length - 1;
-            const dot = active || released
-              ? "bg-primary text-black"
-              : done
-                ? "bg-black text-primary"
-                : "bg-surface-muted text-fg-muted";
-            return (
-              <div key={title} className="relative flex min-h-16 items-start gap-4">
-                <div className="relative size-8 flex-none">
-                  {active && <span aria-hidden className="tracker-ping absolute inset-0 rounded-full bg-primary" />}
-                  <span className={`relative grid size-8 place-items-center rounded-full text-[13px] font-bold ${dot}`}>
-                    {done ? "✓" : String(i + 1)}
-                  </span>
-                </div>
-                <div className="pt-1">
-                  <div className={`text-base ${active || done ? "font-semibold text-fg" : "font-medium text-fg-muted"}`}>{title}</div>
-                  <div className="mt-0.5 text-sm text-fg-muted">
-                    {done ? "Completed" : active ? "In progress" : "Pending"}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+    <section aria-label="Progress" className="px-5 pb-5 sm:px-6 sm:pb-6">
+      {/* Phones show the current step by name; wider screens label every step. */}
+      <p className="mb-3 text-sm font-semibold sm:hidden" aria-hidden="true">
+        {stage >= total ? "All steps complete" : `${disputed ? "On hold" : `Step ${stage + 1} of ${total}`}: ${TRACKER_STEPS[stage]}`}
+      </p>
+      <ol className="flex">
+        {TRACKER_STEPS.map((title, i) => {
+          const done = i < stage;
+          const active = i === stage && !disputed;
+          const released = done && i === total - 1;
+          const dot = active || released
+            ? "bg-primary text-black"
+            : done
+              ? "bg-black text-primary dark:ring-1 dark:ring-border"
+              : "bg-surface-muted text-fg-muted";
+          return (
+            <li key={title} aria-current={active ? "step" : undefined} className="relative flex-1 last:flex-none sm:last:flex-1">
+              {i < total - 1 && (
+                <span aria-hidden="true" className={`absolute left-8 right-0 top-[15px] h-0.5 ${done ? "bg-fg" : "bg-surface-muted"}`} />
+              )}
+              <span className="relative block size-8">
+                {active && <span aria-hidden="true" className="tracker-ping absolute inset-0 rounded-full bg-primary" />}
+                <span aria-hidden="true" className={`relative grid size-8 place-items-center rounded-full text-[13px] font-bold ${dot}`}>
+                  {done ? "✓" : i + 1}
+                </span>
+              </span>
+              <span className="sr-only pr-3 sm:not-sr-only sm:mt-2 sm:block">
+                <span className={`block text-sm ${active || done ? "font-semibold text-fg" : "font-medium text-fg-muted"}`}>{title}</span>
+                <span className="block text-xs text-fg-muted">
+                  {done ? "Completed" : active ? "In progress" : disputed && i === stage ? "On hold" : "Pending"}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { AdminFeedback, Pill, fmtDate, fmtMoney, useAdmin } from "@/components/admin/admin-core";
 import { notifyError, notifySuccess } from "@/lib/notify";
@@ -29,7 +30,10 @@ function ApprovalSection({ kind, title, verb }: { kind: "payouts" | "refunds"; t
 
   async function approve(row: PayoutRow) {
     const action = kind === "payouts" ? `pay ${row.payee ?? "the seller"}` : `refund ${row.payee ?? "the buyer"}`;
-    if (!window.confirm(`Approve and ${action} ${fmtMoney(row.amountMinor, row.currency)} for ${row.reference}? This moves the money and can’t be undone.`)) return;
+    if (!(await confirmAction({
+      title: `Approve this ${verb}?`,
+      body: `This will ${action} ${fmtMoney(row.amountMinor, row.currency)} for ${row.reference}. It moves the money and can’t be undone.`,
+    }))) return;
     const id = row.id;
     setBusyId(id);
     try {

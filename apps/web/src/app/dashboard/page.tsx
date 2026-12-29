@@ -68,16 +68,20 @@ const STAT_TILES: { key: string; label: string; hint: string; icon: WorkspaceIco
   { key: "completed", label: "Completed", hint: "Settled to your wallet", icon: "check", chip: "bg-success text-white" },
 ];
 
-// Brand palette only: the live action is yellow, the rest are black.
-const QUICK_ACTIONS: { label: string; hint: string; icon: WorkspaceIconName; tone: "yellow" | "black"; href?: string; soon?: boolean }[] = [
-  { label: "Make payment", hint: "Pay with a seller’s payment ID", icon: "card", tone: "yellow", href: "/dashboard/buy" },
-  { label: "Transfer", hint: "Send to a bank or wallet", icon: "send", tone: "black", soon: true },
-  { label: "Wallet whitelist", hint: "Addresses that skip extra checks", icon: "verify", tone: "black", soon: true },
+const START_DEAL: { label: string; hint: string; icon: WorkspaceIconName; tone: "yellow" | "black"; href: string }[] = [
+  { label: "Buy", hint: "Pay safely, release when you’re happy", icon: "buy", tone: "yellow", href: "/dashboard/new?role=buyer" },
+  { label: "Sell", hint: "Get paid securely for what you sell", icon: "sell", tone: "black", href: "/dashboard/new?role=seller" },
+];
+
+const QUICK_ACTIONS: { label: string; hint: string; icon: WorkspaceIconName; href?: string; soon?: boolean }[] = [
+  { label: "Make payment", hint: "Pay with a seller’s payment ID", icon: "card", href: "/dashboard/buy" },
+  { label: "Transfer", hint: "Send to a bank or wallet", icon: "send", soon: true },
+  { label: "Wallet whitelist", hint: "Addresses that skip extra checks", icon: "verify", soon: true },
 ];
 
 const QUICK_TONE = {
-  yellow: { box: "bg-primary text-black", chip: "bg-black/10", hint: "text-black/70", soon: "bg-black/10 text-black" },
-  black: { box: "bg-[#1d1d1f] text-white", chip: "bg-white/15", hint: "text-white/70", soon: "bg-white/20 text-white" },
+  yellow: { box: "bg-primary text-black", chip: "bg-black/10", hint: "text-black/70" },
+  black: { box: "bg-[#1d1d1f] text-white", chip: "bg-white/15", hint: "text-white/70" },
 };
 
 export default function DashboardPage() {
@@ -129,10 +133,28 @@ export default function DashboardPage() {
 
   return (
     <div className="workspace-content">
+      <h1 className="sr-only">Dashboard</h1>
+
+      {/* The two things people come here to do. */}
+      <nav aria-label="Start a deal" className="mb-4 grid grid-cols-2 gap-3 sm:gap-4">
+        {START_DEAL.map((d) => (
+          <Link key={d.label} href={d.href}
+            className={`flex items-center gap-3 rounded-2xl p-4 transition hover:brightness-105 active:scale-[0.98] sm:p-5 ${QUICK_TONE[d.tone].box}`}>
+            <span className={`grid size-10 shrink-0 place-items-center rounded-xl sm:size-12 ${QUICK_TONE[d.tone].chip}`}>
+              <WorkspaceIcon name={d.icon} className="size-5 sm:size-6" />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-display text-xl font-bold leading-tight sm:text-2xl">{d.label}</span>
+              <span className={`hidden text-sm sm:block ${QUICK_TONE[d.tone].hint}`}>{d.hint}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
+
       {showKyc && kycBanner && (
         // Phones: one thin line (title + short link + close). From `sm` up: the
         // full card with the explanation and a button.
-        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 sm:gap-3 sm:p-4">
+        <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 sm:gap-3 sm:p-4">
           <span className={`grid size-6 shrink-0 place-items-center rounded-md sm:size-9 sm:rounded-lg ${kycToneClass[kycBanner.tone]}`}>
             <WorkspaceIcon name={kycBanner.tone === "info" ? "verify" : "dispute"} className="size-3.5 sm:size-5" />
           </span>
@@ -153,16 +175,9 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <header className="workspace-page-heading">
-        <div>
-          <h1>Overview</h1>
-          <p>Your balances, escrows and recent activity.</p>
-        </div>
-      </header>
-
-      {/* Balance + create-escrow promo */}
-      <div className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <section className="relative overflow-hidden rounded-3xl bg-black p-6 text-white shadow-[0_20px_50px_rgba(0,0,0,0.18)]" aria-labelledby="balance-title">
+      {/* Balance + quick actions */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <section className="relative overflow-hidden rounded-3xl bg-black p-5 text-white dark:border dark:border-border sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.18)]" aria-labelledby="balance-title">
           <div className="flex items-start justify-between">
             <div>
               <p id="balance-title" className="flex items-center gap-2 text-sm text-white/60">
@@ -194,7 +209,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <Button variant="accent" size="sm" onClick={() => setFundOpen(true)} disabled={!wallet?.fundingEnabled}>
+            <Button variant="accent" size="sm" className="!text-black" onClick={() => setFundOpen(true)} disabled={!wallet?.fundingEnabled}>
               <WorkspaceIcon name="plus" className="size-4" /> Fund account
             </Button>
             <Link href="/dashboard/wallet" className="text-sm font-semibold text-primary hover:underline">View wallet</Link>
@@ -204,23 +219,30 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="dashboard-create-card">
-          <svg className="dashboard-create-art" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M-10 130 C 60 70, 110 170, 180 110 S 300 70, 330 120" />
-            <path d="M-10 80 C 70 140, 130 40, 200 95 S 310 150, 340 85" />
-            <path d="M-10 160 C 80 120, 160 190, 240 125 S 320 95, 350 150" />
-            <circle cx="90" cy="95" r="3" />
-            <circle cx="200" cy="105" r="3" />
-            <circle cx="150" cy="150" r="3" />
-          </svg>
-          <div className="relative z-10">
-            <span className="grid size-9 place-items-center rounded-lg bg-white/15"><WorkspaceIcon name="verify" className="size-5" /></span>
-            <h2 className="mt-3 font-display text-xl font-bold">Secure transaction</h2>
-            <p className="mt-1 text-sm text-white/85">Share a link, hold the payment safely, and release it when the buyer confirms.</p>
-            <Button asChild variant="accent" className="mt-4 w-full">
-              <Link href="/dashboard/new"><WorkspaceIcon name="plus" className="size-4" /> Secure your transaction</Link>
-            </Button>
-          </div>
+        {/* Phones: one short row. Wide screens: a list beside the balance. */}
+        <section aria-label="Quick actions" className="grid grid-cols-3 gap-3 lg:grid-cols-1">
+          {QUICK_ACTIONS.map((a) => {
+            const body = (
+              <>
+                <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${a.soon ? "bg-surface-muted text-fg-muted" : "bg-primary text-black"}`}>
+                  <WorkspaceIcon name={a.icon} className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-x-2 text-sm font-semibold leading-tight sm:text-base">
+                    {a.label}
+                    {a.soon && <span className="text-xs font-medium text-fg-muted">Soon</span>}
+                  </span>
+                  <span className="hidden text-sm text-fg-muted lg:block">{a.hint}</span>
+                </span>
+              </>
+            );
+            const cls = "workspace-panel flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4";
+            return a.href ? (
+              <Link key={a.label} href={a.href} className={`${cls} transition-colors hover:border-fg`}>{body}</Link>
+            ) : (
+              <div key={a.label} className={cls} aria-disabled>{body}</div>
+            );
+          })}
         </section>
       </div>
 
@@ -229,44 +251,19 @@ export default function DashboardPage() {
         <h2 className="font-display text-lg font-bold">Your escrows</h2>
         <Link href="/dashboard/transactions" className="workspace-text-link">Manage</Link>
       </div>
-      <dl className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <dl className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         {STAT_TILES.map((t) => (
-          <div key={t.key} className="workspace-panel workspace-metric">
-            <div>
+          <div key={t.key} className="workspace-panel workspace-metric last:col-span-2 lg:last:col-span-1">
+            {/* Phones: icon and count side by side, label below, no hint. */}
+            <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 sm:block">
               <span className={`grid size-9 place-items-center rounded-lg ${t.chip}`}><WorkspaceIcon name={t.icon} className="size-5" /></span>
-              <dt className="mt-3">{t.label}</dt>
-              <dd className="!text-3xl">{data.status === "ready" ? counts[t.key as keyof typeof counts] : "—"}</dd>
-              <p className="mt-1 text-xs text-fg-muted">{t.hint}</p>
+              <dt className="order-last col-span-2 mt-2 sm:mt-3">{t.label}</dt>
+              <dd className="!mt-0 !text-3xl sm:!mt-1.5">{data.status === "ready" ? counts[t.key as keyof typeof counts] : "—"}</dd>
+              <p className="mt-1 hidden text-xs text-fg-muted sm:block">{t.hint}</p>
             </div>
           </div>
         ))}
       </dl>
-
-      {/* Quick actions */}
-      <h2 className="mt-7 font-display text-lg font-bold">Quick actions</h2>
-      <div className="mt-3 grid gap-4 sm:grid-cols-3">
-        {QUICK_ACTIONS.map((a) => {
-          const tone = QUICK_TONE[a.tone];
-          const body = (
-            <>
-              <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone.chip}`}><WorkspaceIcon name={a.icon} className="size-5" /></span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 font-display font-semibold">
-                  {a.label}
-                  {a.soon && <span className={`rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold ${tone.soon}`}>Soon</span>}
-                </span>
-                <span className={`block text-sm ${tone.hint}`}>{a.hint}</span>
-              </span>
-            </>
-          );
-          const cls = `flex items-center gap-3 rounded-xl p-4 text-left ${tone.box}`;
-          return a.href ? (
-            <Link key={a.label} href={a.href} className={`${cls} transition-all hover:brightness-105`}>{body}</Link>
-          ) : (
-            <div key={a.label} className={`${cls} opacity-95`} aria-disabled>{body}</div>
-          );
-        })}
-      </div>
 
       {/* Report */}
       <ReportCard records={records} currency={currency} />

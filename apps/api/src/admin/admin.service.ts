@@ -70,7 +70,7 @@ export class AdminService {
       recentTransactions,
       ledgerTotals,
     ] = await Promise.all([
-      this.prisma.user.groupBy({ by: ["status"], _count: { _all: true } }),
+      this.prisma.user.groupBy({ by: ["status"], where: { deletedAt: null }, _count: { _all: true } }),
       this.prisma.transaction.groupBy({ by: ["state"], _count: { _all: true } }),
       this.prisma.dispute.count({ where: { status: { in: [...OPEN_DISPUTE_STATES] } } }),
       this.prisma.supportTicket.count({ where: { status: { in: [...OPEN_TICKET_STATES] } } }),
@@ -79,6 +79,7 @@ export class AdminService {
       this.prisma.refund.count({ where: { status: "PENDING" } }),
       this.prisma.walletDeposit.count({ where: { provider: "bank_transfer", status: "PENDING" } }),
       this.prisma.user.findMany({
+        where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: 6,
         select: { id: true, email: true, displayName: true, status: true, createdAt: true },
@@ -165,7 +166,7 @@ export class AdminService {
   // ------------------------------------------------------------------- users
 
   async listUsers(params: { search?: string; status?: string }) {
-    const where: Prisma.UserWhereInput = {};
+    const where: Prisma.UserWhereInput = { deletedAt: null };
     if (params.status && params.status !== "ALL") {
       where.status = params.status as Prisma.UserWhereInput["status"];
     }
@@ -201,8 +202,8 @@ export class AdminService {
   }
 
   async getUser(id: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
+    const user = await this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
       include: {
         profile: true,
         profileAvatar: { select: { content: true } },
@@ -219,6 +220,18 @@ export class AdminService {
       },
     });
     if (!user) throw new NotFoundException("User not found");
+    const deals = await this.prisma.transaction.findMany({
+      where: { agreement: { OR: [{ buyerId: id }, { sellerId: id }] } },
+      orderBy: { updatedAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        reference: true,
+        state: true,
+        updatedAt: true,
+        agreement: { select: { title: true, amountMinor: true, currency: true, buyerId: true } },
+      },
+    });
     return {
       id: user.id,
       email: user.email,
@@ -241,6 +254,16 @@ export class AdminService {
         tickets: user._count.supportTickets,
         sessions: user._count.sessions,
       },
+      deals: deals.map((t) => ({
+        id: t.id,
+        reference: t.reference,
+        title: t.agreement.title,
+        role: t.agreement.buyerId === id ? "BUYER" : "SELLER",
+        state: t.state,
+        amountMinor: t.agreement.amountMinor.toString(),
+        currency: t.agreement.currency,
+        updatedAt: t.updatedAt,
+      })),
     };
   }
 
@@ -248,7 +271,7 @@ export class AdminService {
     if (id === actorId && dto.status !== "ACTIVE") {
       throw new ForbiddenException("You cannot restrict or deactivate your own account.");
     }
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true } });
+    const user = await this.prisma.user.findFirst({ where: { id, deletedAt: null }, select: { id: true } });
     if (!user) throw new NotFoundException("User not found");
 
     await this.prisma.$transaction([
@@ -282,7 +305,7 @@ export class AdminService {
     if (id === actorId && !roles.includes("ADMIN")) {
       throw new ForbiddenException("You cannot remove your own ADMIN role.");
     }
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { id: true } });
+    const user = await this.prisma.user.findFirst({ where: { id, deletedAt: null }, select: { id: true } });
     if (!user) throw new NotFoundException("User not found");
 
     await this.prisma.$transaction(async (tx) => {

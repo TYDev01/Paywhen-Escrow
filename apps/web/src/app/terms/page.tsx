@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { MarketingShell, PageHeader, Prose, LegalNotice } from "@/components/marketing/shell";
+import { MarketingShell, PageHero, Prose, LegalNotice } from "@/components/marketing/shell";
 
 export const metadata: Metadata = { title: "Terms of Service" };
 
 export default function TermsPage() {
   return (
     <MarketingShell>
-      <PageHeader category="Legal" title="Terms of Service" />
+      <PageHero label="Legal" title="Terms of Service" />
       <Prose>
         <LegalNotice />
         <h2>1. Agreement to terms</h2>

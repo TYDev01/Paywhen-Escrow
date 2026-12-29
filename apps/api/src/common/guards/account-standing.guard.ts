@@ -20,7 +20,13 @@ export class AccountStandingGuard implements CanActivate {
       throw new ForbiddenException("Your account is restricted, so this action is unavailable. Contact support.");
     }
     if (!user.emailVerified) {
-      throw new ForbiddenException("Verify your email address first. Check your inbox for the link, or resend it from your dashboard.");
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: "Forbidden",
+        // Lets the web app show this as a reminder rather than a failure.
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Verify your email address first. Check your inbox for the link, or resend it from your dashboard.",
+      });
     }
     return true;
   }

@@ -78,6 +78,14 @@ const schema = z
   });
 type FormValues = z.infer<typeof schema>;
 
+/** The form's steps, and the fields each one checks before moving on. */
+const STEPS: { name: string; heading: string; fields: (keyof FormValues)[] }[] = [
+  { name: "Deal", heading: "What’s the deal?", fields: ["title", "description", "category", "counterpartyEmail"] },
+  { name: "Payment", heading: "How will it be paid?", fields: ["amount", "milestones"] },
+  { name: "Delivery", heading: "Delivery and review", fields: ["deliveryValue", "inspectionPeriodHours"] },
+];
+const LAST_STEP = STEPS.length - 1;
+
 export default function NewEscrowPage() {
   // useSearchParams needs a Suspense boundary for the static build.
   return (
@@ -101,6 +109,8 @@ function NewEscrowForm() {
     handleSubmit,
     watch,
     setValue,
+    trigger,
+    getFieldState,
     control,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
@@ -154,7 +164,46 @@ function NewEscrowForm() {
     setFiles((current) => [...current, ...valid].slice(0, MAX_IMAGES));
   }
 
+  // Clear an error as soon as its field is fixed, not on the next Continue.
+  React.useEffect(() => {
+    const subscription = watch((_, { name }) => {
+      if (name && getFieldState(name).error) void trigger(name);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, getFieldState, trigger]);
+
+  const [step, setStep] = React.useState(0);
+  const stepHeading = React.useRef<HTMLHeadingElement>(null);
+  const movedAt = React.useRef(0);
+
+  function goTo(next: number) {
+    movedAt.current = Date.now();
+    setStep(next);
+    // After the new step renders: start at its top, and tell screen readers where we are.
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0 });
+      stepHeading.current?.focus({ preventScroll: true });
+    });
+  }
+
+  // One submit button for every step, so Enter also means "Continue".
+  async function onFormSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    // The second half of a double-click must not act on the step it just opened.
+    if (Date.now() - movedAt.current < 500) return;
+    if (step < LAST_STEP) {
+      if (await trigger([...STEPS[step].fields], { shouldFocus: true })) goTo(step + 1);
+      return;
+    }
+    await handleSubmit(onSubmit, (invalid) => {
+      const first = STEPS.findIndex((s) => s.fields.some((f) => invalid[f]));
+      if (first >= 0 && first !== step) goTo(first);
+    })();
+  }
+
   const role = watch("creatorRole");
+  const title = watch("title");
+  const releaseConditions = watch("releaseConditions");
   const feePayer = watch("feePayer");
   const payoutType = watch("payoutType");
   const counterpartyEmail = watch("counterpartyEmail");
@@ -234,391 +283,480 @@ function NewEscrowForm() {
   };
 
   return (
-    <Container className="workspace-content max-w-xl">
-      <Link
-        href={fromSell ? "/dashboard/sell" : "/dashboard"}
-        aria-label={fromSell ? "Back to Sell" : "Back to dashboard"}
-        className="grid size-11 place-items-center rounded-full bg-surface-muted text-fg transition hover:bg-black hover:text-white"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M15 18l-6-6 6-6" />
-        </svg>
-      </Link>
-      <h1 className="mt-4 font-display text-3xl font-bold tracking-tight sm:text-4xl">New deal</h1>
-
-
-      {/* Keep custom-control values in the form payload. */}
-      <input type="hidden" {...register("creatorRole")} />
-      <input type="hidden" {...register("payoutType")} />
-      <input type="hidden" {...register("feePayer")} />
-      <input type="hidden" {...register("inspectionPeriodHours")} />
-
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5" noValidate>
-        {/* Role toggle */}
-        <div role="group" aria-label="Your role" className="flex gap-1.5 rounded-full bg-surface-muted p-1.5">
-          {([["BUYER", "I'm buying"], ["SELLER", "I'm selling"]] as const).map(([value, label]) => {
-            const on = role === value;
-            return (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setValue("creatorRole", value, { shouldValidate: true })}
-                className={`min-h-11 flex-1 rounded-full text-[0.95rem] font-semibold transition ${
-                  on ? "bg-black text-white shadow-[0_4px_12px_rgba(0,0,0,0.15)]" : "text-fg-muted"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
-        <Field label="What's the deal for?" htmlFor="title" error={errors.title?.message}>
-          <Input id="title" placeholder="iPhone 15 Pro, 256GB" {...register("title")} />
-        </Field>
-
-        <Field label="Describe the item or service" htmlFor="description" error={errors.description?.message}>
-          <textarea
-            id="description"
-            rows={3}
-            placeholder="Colour, condition, what's included, delivery details…"
-            className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
-            {...register("description")}
-          />
-        </Field>
-
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Category" htmlFor="category" error={errors.category?.message}>
-            <Input id="category" placeholder="e.g. Electronics" {...register("category")} />
-          </Field>
-          <Field
-            label={isBuyer ? "Seller's email (optional)" : "Buyer's email (optional)"}
-            htmlFor="counterpartyEmail"
-            description={
-              isBuyer
-                ? "We’ll email them the order. They only need an account to accept it. You’ll also get a link to share."
-                : "We’ll email them the order and payment link. You’ll also get the link to share."
-            }
-            error={errors.counterpartyEmail?.message}
-          >
-            <Input id="counterpartyEmail" type="email" placeholder="chidi@example.com" {...register("counterpartyEmail")} />
-          </Field>
-        </div>
-
-        {/* One payment or milestones */}
-        <div>
-          <p className="text-sm font-medium text-fg-muted">How should this be paid out?</p>
-          <div role="group" aria-label="How should this be paid out" className="mt-1.5 flex gap-1.5 rounded-full bg-surface-muted p-1.5">
-            {([["SINGLE", "One payment"], ["MILESTONES", "Milestones"]] as const).map(([value, label]) => {
-              const on = payoutType === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setValue("payoutType", value)}
-                  className={`min-h-10 flex-1 rounded-full text-sm font-semibold transition ${
-                    on ? "bg-primary text-black" : "text-fg-muted"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 text-xs text-fg-muted">
-            {isStaged
-              ? "Paid in stages: each stage is paid out when the buyer approves it."
-              : "Released in full when the buyer is happy with delivery."}
-          </p>
-        </div>
-
-        {isStaged ? (
-          <div>
-            <div className="flex items-center justify-between text-sm">
-              <p className="font-medium text-fg-muted">Milestones</p>
-              <p className="font-semibold tabular-nums">Total {formatNaira(stagesTotal)}</p>
-            </div>
-            <ul className="mt-1.5 space-y-2">
-              {stageFields.map((f, i) => {
-                const rowError = errors.milestones?.[i];
-                const message = rowError?.title?.message ?? rowError?.amount?.message;
-                return (
-                  <li key={f.id}>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        aria-label={`Stage ${i + 1} name`}
-                        aria-invalid={Boolean(rowError?.title)}
-                        placeholder={`Stage ${i + 1}`}
-                        className="min-w-0 flex-1"
-                        {...register(`milestones.${i}.title` as const)}
-                      />
-                      <Input
-                        aria-label={`Stage ${i + 1} amount in naira`}
-                        aria-invalid={Boolean(rowError?.amount)}
-                        inputMode="decimal"
-                        placeholder="Amount"
-                        className="w-28 flex-none tabular-nums sm:w-36"
-                        {...register(`milestones.${i}.amount` as const)}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Remove stage ${i + 1}`}
-                        disabled={stageFields.length === 1}
-                        onClick={() => removeStage(i)}
-                        className="grid size-11 flex-none place-items-center rounded-lg text-fg-muted transition hover:bg-surface-muted hover:text-danger disabled:opacity-40"
-                      >
-                        <WorkspaceIcon name="close" className="size-4" />
-                      </button>
-                    </div>
-                    {message && <p role="alert" className="mt-1 text-sm text-danger">{message}</p>}
-                  </li>
-                );
-              })}
-            </ul>
-            {stageFields.length < MAX_MILESTONES && (
-              <button
-                type="button"
-                onClick={() => appendStage({ title: "", amount: "" })}
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-sm font-semibold text-fg transition hover:bg-surface-muted"
-              >
-                <WorkspaceIcon name="plus" className="size-4" /> Add milestone
-              </button>
-            )}
-          </div>
-        ) : (
-          <Field label="Amount" htmlFor="amount" error={errors.amount?.message}>
-            <div className="flex gap-2">
-              <Input
-                id="amount"
-                inputMode="decimal"
-                placeholder="250000"
-                className="h-14 min-w-0 flex-1 text-2xl font-bold tracking-tight tabular-nums"
-                {...register("amount")}
-              />
-              <span className="flex h-14 items-center rounded-xl border border-border bg-surface-muted px-4 text-sm font-semibold">
-                {CURRENCY}
-              </span>
-            </div>
-          </Field>
-        )}
-
-        <Field label="Delivery timeline (optional)" htmlFor="deliveryValue" error={errors.deliveryValue?.message}>
-          <div className="flex gap-2">
-            <Input id="deliveryValue" inputMode="numeric" placeholder="e.g. 5" className="min-w-0 flex-1" {...register("deliveryValue")} />
-            <select
-              aria-label="Delivery unit"
-              className="h-11 rounded-md border border-border bg-surface px-3 text-sm font-semibold focus-visible:border-fg focus-visible:outline-none"
-              {...register("deliveryUnit")}
+    <Container className="workspace-content">
+      <div className="mx-auto max-w-2xl overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04),0_28px_64px_-28px_rgba(0,0,0,0.22)]">
+        <header className="border-b border-border px-5 py-6 sm:px-8 sm:py-7">
+          <div className="flex items-center gap-4">
+            <Link
+              href={fromSell ? "/dashboard/sell" : "/dashboard"}
+              aria-label={fromSell ? "Back to Sell" : "Back to dashboard"}
+              className="grid size-11 place-items-center rounded-full flex-none bg-surface-muted text-fg transition hover:bg-black hover:text-white"
             >
-              <option value="days">Days</option>
-              <option value="weeks">Weeks</option>
-            </select>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </Link>
+            <div className="min-w-0">
+              <h1 className="font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">New deal</h1>
+              <p className="text-sm text-fg-muted">Payment is held safely until delivery.</p>
+            </div>
           </div>
-        </Field>
 
-        {/* Inspection day chips */}
-        <div>
-          <p className="text-sm font-medium text-fg-muted">Inspection period</p>
-          <div className="mt-1.5 flex gap-2">
-            {DAY_OPTIONS.map((d) => {
-              const on = hours === d * 24;
-              return (
+          <ol className="mt-6 grid grid-cols-3 gap-2">
+            {STEPS.map((s, i) => (
+              <li key={s.name}>
+                {/* Earlier steps can be reopened; later ones open through Continue. */}
                 <button
-                  key={d}
                   type="button"
-                  aria-pressed={on}
-                  onClick={() => setValue("inspectionPeriodHours", d * 24, { shouldValidate: true })}
-                  className={`min-h-11 flex-1 rounded-xl text-sm font-semibold transition ${
-                    on ? "border border-black bg-primary text-black" : "border border-border bg-surface text-fg"
-                  }`}
+                  disabled={i >= step || isSubmitting}
+                  aria-current={i === step ? "step" : undefined}
+                  onClick={() => goTo(i)}
+                  className="block w-full text-left"
                 >
-                  {d} {d === 1 ? "day" : "days"}
+                  <span aria-hidden className={`block h-1.5 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-border"}`} />
+                  <span className={`mt-2 block text-sm ${i === step ? "font-semibold text-fg" : "text-fg-muted"}`}>
+                    {i + 1}. {s.name}
+                  </span>
                 </button>
-              );
-            })}
-          </div>
-          {errors.inspectionPeriodHours?.message && (
-            <p className="mt-1.5 text-sm text-danger">{errors.inspectionPeriodHours.message}</p>
-          )}
-        </div>
+              </li>
+            ))}
+          </ol>
+        </header>
 
-        {/* Who pays the fee */}
-        <div>
-          <p className="text-sm font-medium text-fg-muted">Who pays the fee?</p>
-          <div role="group" aria-label="Who pays the fee" className="mt-1.5 flex gap-1.5 rounded-full bg-surface-muted p-1.5">
-            {([["BUYER", "Buyer"], ["SELLER", "Seller"], ["SPLIT", "Split 50/50"]] as const).map(([value, label]) => {
-              const on = feePayer === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setValue("feePayer", value, { shouldValidate: true })}
-                  className={`min-h-10 flex-1 rounded-full text-sm font-semibold transition ${
-                    on ? "bg-primary text-black" : "text-fg-muted"
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Keep custom-control values in the form payload. */}
+        <input type="hidden" {...register("creatorRole")} />
+        <input type="hidden" {...register("payoutType")} />
+        <input type="hidden" {...register("feePayer")} />
+        <input type="hidden" {...register("inspectionPeriodHours")} />
 
-        <Field label="Release conditions (optional)" htmlFor="releaseConditions" error={errors.releaseConditions?.message}>
-          <textarea
-            id="releaseConditions"
-            rows={2}
-            placeholder="Anything that must be true before funds are released"
-            className="w-full rounded-xl border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
-            {...register("releaseConditions")}
-          />
-        </Field>
+        <form onSubmit={onFormSubmit} noValidate>
+          <div className="space-y-6 px-5 py-6 sm:px-8 sm:py-8">
+            <h2 ref={stepHeading} tabIndex={-1} className="font-display text-xl font-bold outline-none">{STEPS[step].heading}</h2>
 
-        {/* Requirements / desired features */}
-        <div>
-          <p className="text-sm font-medium text-fg-muted">
-            {isBuyer ? "What do you need?" : "What will you deliver?"} <span className="font-normal text-fg-muted/70">(optional)</span>
-          </p>
-          <p className="mt-0.5 text-xs text-fg-muted">
-            {isBuyer
-              ? "List the features or details you expect. The seller ticks each one off as they deliver."
-              : "List the key features or deliverables. You tick each one off as you deliver."}
-          </p>
-          {reqFields.length > 0 && (
-            <ul className="mt-2.5 space-y-2">
-              {reqFields.map((f, i) => (
-                <li key={f.id} className="rounded-xl border border-border bg-surface p-2.5">
-                  <div className="flex items-start gap-2">
-                    <Input
-                      aria-label={`Requirement ${i + 1}`}
-                      placeholder={`Requirement ${i + 1} — e.g. 256GB, factory unlocked`}
-                      {...register(`requirements.${i}.title` as const)}
-                    />
+            <div hidden={step !== 0} className="space-y-6">
+              {/* Role toggle */}
+              <Segmented
+                label="Your role"
+                tone="black"
+                value={role}
+                options={[["BUYER", "I'm buying"], ["SELLER", "I'm selling"]]}
+                onChange={(value) => setValue("creatorRole", value, { shouldValidate: true })}
+              />
+
+              <div className="grid gap-5 sm:grid-cols-[1.7fr_1fr]">
+                <Field label="What's the deal for?" htmlFor="title" error={errors.title?.message}>
+                  <Input id="title" placeholder="iPhone 15 Pro, 256GB" {...register("title")} />
+                </Field>
+                <Field label="Category" htmlFor="category" error={errors.category?.message}>
+                  <Input id="category" placeholder="e.g. Electronics" {...register("category")} />
+                </Field>
+              </div>
+
+              <Field label="Describe the item or service" htmlFor="description" error={errors.description?.message}>
+                <textarea
+                  id="description"
+                  rows={3}
+                  placeholder="Colour, condition, what's included, delivery details…"
+                  className="w-full rounded-md border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
+                  {...register("description")}
+                />
+              </Field>
+
+              <Field
+                label={isBuyer ? "Seller's email (optional)" : "Buyer's email (optional)"}
+                htmlFor="counterpartyEmail"
+                description={
+                  isBuyer
+                    ? "We’ll email them the order. They only need an account to accept it. You’ll also get a link to share."
+                    : "We’ll email them the order and payment link. You’ll also get the link to share."
+                }
+                error={errors.counterpartyEmail?.message}
+              >
+                <Input id="counterpartyEmail" type="email" placeholder="chidi@example.com" {...register("counterpartyEmail")} />
+              </Field>
+            </div>
+
+            <div hidden={step !== 1} className="space-y-6">
+              {/* One payment or milestones */}
+              <div>
+                <p className="text-sm font-medium text-fg">How should this be paid out?</p>
+                <Segmented
+                  label="How should this be paid out"
+                  className="mt-1.5"
+                  value={payoutType}
+                  options={[["SINGLE", "One payment"], ["MILESTONES", "Milestones"]]}
+                  onChange={(value) => setValue("payoutType", value)}
+                />
+                <p className="mt-1.5 text-xs text-fg-muted">
+                  {isStaged
+                    ? "Paid in stages: each stage is paid out when the buyer approves it."
+                    : "Released in full when the buyer is happy with delivery."}
+                </p>
+              </div>
+
+              {isStaged ? (
+                <div>
+                  <div className="flex items-center justify-between text-sm">
+                    <p className="font-medium text-fg">Milestones</p>
+                    <p className="font-semibold tabular-nums">Total {formatNaira(stagesTotal)}</p>
+                  </div>
+                  <ul className="mt-1.5 space-y-2">
+                    {stageFields.map((f, i) => {
+                      const rowError = errors.milestones?.[i];
+                      const message = rowError?.title?.message ?? rowError?.amount?.message;
+                      return (
+                        <li key={f.id}>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              aria-label={`Stage ${i + 1} name`}
+                              aria-invalid={Boolean(rowError?.title)}
+                              placeholder={`Stage ${i + 1}`}
+                              className="min-w-0 flex-1"
+                              {...register(`milestones.${i}.title` as const)}
+                            />
+                            <Input
+                              aria-label={`Stage ${i + 1} amount in naira`}
+                              aria-invalid={Boolean(rowError?.amount)}
+                              inputMode="decimal"
+                              placeholder="Amount"
+                              className="w-28 flex-none tabular-nums sm:w-36"
+                              {...register(`milestones.${i}.amount` as const)}
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Remove stage ${i + 1}`}
+                              disabled={stageFields.length === 1}
+                              onClick={() => removeStage(i)}
+                              className="grid size-11 flex-none place-items-center rounded-lg text-fg-muted transition hover:bg-surface-muted hover:text-danger disabled:opacity-40"
+                            >
+                              <WorkspaceIcon name="close" className="size-4" />
+                            </button>
+                          </div>
+                          {message && <p role="alert" className="mt-1 text-sm text-danger">{message}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {stageFields.length < MAX_MILESTONES && (
                     <button
                       type="button"
-                      aria-label={`Remove requirement ${i + 1}`}
-                      onClick={() => removeReq(i)}
-                      className="grid size-11 flex-none place-items-center rounded-lg text-fg-muted transition hover:bg-surface-muted hover:text-danger"
+                      onClick={() => appendStage({ title: "", amount: "" })}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-sm font-semibold text-fg transition hover:bg-surface-muted"
                     >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                      <WorkspaceIcon name="plus" className="size-4" /> Add milestone
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <Field label="Amount" htmlFor="amount" error={errors.amount?.message}>
+                  <div className="flex gap-2">
+                    <Input
+                      id="amount"
+                      inputMode="decimal"
+                      placeholder="250000"
+                      className="h-14 min-w-0 flex-1 text-2xl font-bold tracking-tight tabular-nums"
+                      {...register("amount")}
+                    />
+                    <span className="flex h-14 items-center rounded-md border border-border bg-surface-muted px-4 text-sm font-semibold">
+                      {CURRENCY}
+                    </span>
+                  </div>
+                </Field>
+              )}
+
+              {/* Who pays the fee */}
+              <div>
+                <p className="text-sm font-medium text-fg">Who pays the fee?</p>
+                <Segmented
+                  label="Who pays the fee"
+                  className="mt-1.5"
+                  value={feePayer}
+                  options={[["BUYER", "Buyer"], ["SELLER", "Seller"], ["SPLIT", "Split 50/50"]]}
+                  onChange={(value) => setValue("feePayer", value, { shouldValidate: true })}
+                />
+              </div>
+            </div>
+
+            <div hidden={step !== 2} className="space-y-6">
+              <Field label="Delivery timeline (optional)" htmlFor="deliveryValue" error={errors.deliveryValue?.message}>
+                <div className="flex gap-2">
+                  <Input id="deliveryValue" inputMode="numeric" placeholder="e.g. 5" className="min-w-0 flex-1" {...register("deliveryValue")} />
+                  <select
+                    aria-label="Delivery unit"
+                    className="h-11 rounded-md border border-border bg-surface px-3 text-sm font-semibold focus-visible:border-fg focus-visible:outline-none"
+                    {...register("deliveryUnit")}
+                  >
+                    <option value="days">Days</option>
+                    <option value="weeks">Weeks</option>
+                  </select>
+                </div>
+              </Field>
+
+              {/* Inspection day chips */}
+              <div>
+                <p className="text-sm font-medium text-fg">Inspection period</p>
+                <div className="mt-1.5 flex gap-2">
+                  {DAY_OPTIONS.map((d) => {
+                    const on = hours === d * 24;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setValue("inspectionPeriodHours", d * 24, { shouldValidate: true })}
+                        className={`min-h-11 flex-1 rounded-md text-sm font-semibold transition ${
+                          on ? "border border-black bg-primary text-black" : "border border-border bg-surface text-fg"
+                        }`}
+                      >
+                        {d} {d === 1 ? "day" : "days"}
+                      </button>
+                    );
+                  })}
+                </div>
+                {errors.inspectionPeriodHours?.message && (
+                  <p className="mt-1.5 text-sm text-danger">{errors.inspectionPeriodHours.message}</p>
+                )}
+              </div>
+
+              {/* Optional extras, folded away until needed */}
+              <div className="space-y-2.5">
+                <Extra title="Release conditions" note={releaseConditions?.trim() ? "Added" : undefined}>
+                  <textarea
+                    id="releaseConditions"
+                    aria-label="Release conditions"
+                    rows={2}
+                    placeholder="Anything that must be true before funds are released"
+                    className="w-full rounded-md border border-border bg-surface p-3.5 text-sm focus-visible:border-fg focus-visible:outline-none"
+                    {...register("releaseConditions")}
+                  />
+                </Extra>
+                <Extra
+                  title={isBuyer ? "What you need" : "What you’ll deliver"}
+                  note={reqFields.length ? `${reqFields.length} added` : undefined}
+                >
+                  {/* Requirements / desired features */}
+                  <div>
+                    <p className="text-xs text-fg-muted">
+                      {isBuyer
+                        ? "List the features or details you expect. The seller ticks each one off as they deliver."
+                        : "List the key features or deliverables. You tick each one off as you deliver."}
+                    </p>
+                    {reqFields.length > 0 && (
+                      <ul className="mt-2.5 space-y-2">
+                        {reqFields.map((f, i) => (
+                          <li key={f.id} className="rounded-md border border-border bg-surface p-2.5">
+                            <div className="flex items-start gap-2">
+                              <Input
+                                aria-label={`Requirement ${i + 1}`}
+                                placeholder={`Requirement ${i + 1} — e.g. 256GB, factory unlocked`}
+                                {...register(`requirements.${i}.title` as const)}
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Remove requirement ${i + 1}`}
+                                onClick={() => removeReq(i)}
+                                className="grid size-11 flex-none place-items-center rounded-lg text-fg-muted transition hover:bg-surface-muted hover:text-danger"
+                              >
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                </svg>
+                              </button>
+                            </div>
+                            <input
+                              aria-label={`Requirement ${i + 1} note`}
+                              placeholder="Add a note (optional)"
+                              className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:border-fg focus-visible:outline-none"
+                              {...register(`requirements.${i}.detail` as const)}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => appendReq({ title: "", detail: "" })}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-sm font-semibold text-fg transition hover:bg-surface-muted"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
                       </svg>
+                      Add requirement
                     </button>
                   </div>
-                  <input
-                    aria-label={`Requirement ${i + 1} note`}
-                    placeholder="Add a note (optional)"
-                    className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus-visible:border-fg focus-visible:outline-none"
-                    {...register(`requirements.${i}.detail` as const)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            onClick={() => appendReq({ title: "", detail: "" })}
-            className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-border px-3.5 py-2 text-sm font-semibold text-fg transition hover:bg-surface-muted"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Add requirement
-          </button>
-        </div>
-
-        {/* Photos */}
-        <div>
-          <div className="flex items-center justify-between text-sm text-fg-muted">
-            <p className="font-medium">Photos <span className="font-normal text-fg-muted/70">(optional)</span></p>
-            <p className="text-xs">{files.length}/{MAX_IMAGES}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
-            className="mt-1.5 flex w-full flex-col items-center gap-1 rounded-xl border border-dashed border-border bg-surface-muted p-5 text-center transition hover:border-fg"
-          >
-            <span className="text-sm font-semibold">Drop photos here or click to upload</span>
-            <span className="text-xs text-fg-muted">PNG, JPEG, GIF or WebP, up to 5 MB each</span>
-          </button>
-          <input
-            ref={fileInput}
-            type="file"
-            aria-label="Photos"
-            tabIndex={-1}
-            accept={IMAGE_TYPES.join(",")}
-            multiple
-            className="sr-only"
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = ""; // so a removed photo can be picked again
-            }}
-          />
-          {fileError && <p role="alert" className="mt-1.5 text-sm text-danger">{fileError}</p>}
-          {previews.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-3">
-              {previews.map((src, i) => (
-                <div key={src} className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`Photo ${i + 1}`} className="size-16 rounded-lg border border-border object-cover" />
-                  <button
-                    type="button"
-                    aria-label={`Remove photo ${i + 1}`}
-                    onClick={() => { setFileError(null); setFiles((current) => current.filter((_, idx) => idx !== i)); }}
-                    className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-black text-white"
-                  >
-                    <WorkspaceIcon name="close" className="size-3" />
-                  </button>
-                </div>
-              ))}
+                </Extra>
+                <Extra title="Photos" note={files.length ? `${files.length} added` : undefined}>
+                  {/* Photos */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => fileInput.current?.click()}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
+                      className="flex w-full flex-col items-center gap-1 rounded-md border border-dashed border-border bg-surface-muted p-5 text-center transition hover:border-fg"
+                    >
+                      <span className="text-sm font-semibold">Drop photos here or click to upload</span>
+                      <span className="text-xs text-fg-muted">PNG, JPEG, GIF or WebP, up to 5 MB each</span>
+                    </button>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      aria-label="Photos"
+                      tabIndex={-1}
+                      accept={IMAGE_TYPES.join(",")}
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => {
+                        addFiles(e.target.files);
+                        e.target.value = ""; // so a removed photo can be picked again
+                      }}
+                    />
+                    {fileError && <p role="alert" className="mt-1.5 text-sm text-danger">{fileError}</p>}
+                    {previews.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        {previews.map((src, i) => (
+                          <div key={src} className="relative">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={src} alt={`Photo ${i + 1}`} className="size-16 rounded-lg border border-border object-cover" />
+                            <button
+                              type="button"
+                              aria-label={`Remove photo ${i + 1}`}
+                              onClick={() => { setFileError(null); setFiles((current) => current.filter((_, idx) => idx !== i)); }}
+                              className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-black text-white"
+                            >
+                              <WorkspaceIcon name="close" className="size-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <p className="mt-1.5 text-xs text-fg-muted">Both parties can see these. They can also be used as evidence in a dispute.</p>
+                  </div>
+                </Extra>
+              </div>
             </div>
-          )}
-          <p className="mt-1.5 text-xs text-fg-muted">Both parties can see these. They can also be used as evidence in a dispute.</p>
-        </div>
 
-        {/* Fee summary */}
-        <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted p-4 text-[0.95rem]">
-          <div className="flex justify-between">
-            <span className="text-fg-muted">Escrow fee ({FEE_PCT}%)</span>
-            <span className="tabular-nums">{formatNaira(fees.platformFee.amount)}</span>
+            {/* What the deal comes to, with a recap before creating it */}
+            <div hidden={step === 0} className="rounded-2xl bg-surface-muted p-4 text-[0.95rem]">
+              {step === LAST_STEP && (
+                <div className="mb-3 border-b border-border pb-3">
+                  <p className="break-words font-semibold">{title}</p>
+                  <p className="mt-0.5 break-words text-sm text-fg-muted">
+                    {isBuyer ? "Buying from" : "Selling to"}{" "}
+                    {counterpartyEmail.trim() || "whoever you share the link with"}
+                    {isStaged && ` · ${stages.length} ${stages.length === 1 ? "milestone" : "milestones"}`}
+                  </p>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-fg-muted">Escrow fee ({FEE_PCT}%)</span>
+                <span className="tabular-nums">{formatNaira(fees.platformFee.amount)}</span>
+              </div>
+              <div className="mt-2 flex justify-between text-lg font-bold">
+                <span>{isBuyer ? "You pay" : "You receive"}</span>
+                <span className="tabular-nums">{formatNaira(total)}</span>
+              </div>
+            </div>
           </div>
-          <div className="flex justify-between text-lg font-bold">
-            <span>{isBuyer ? "You pay" : "You receive"}</span>
-            <span className="tabular-nums">{formatNaira(total)}</span>
-          </div>
-        </div>
 
-        {/* CTA */}
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="flex h-14 w-full items-center justify-center gap-2.5 rounded-full bg-black text-[1.05rem] font-semibold text-white shadow-[0_14px_30px_rgba(0,0,0,0.2)] transition active:scale-[0.98] disabled:opacity-60"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffd60a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="4" y="11" width="16" height="10" rx="2" />
-            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-          </svg>
-          {isSubmitting
-            ? "Creating…"
-            : isBuyer
-              ? counterpartyEmail.trim()
-                ? "Send order to seller"
-                : "Create deal link"
-              : counterpartyEmail.trim()
-                ? "Send request to buyer"
-                : "Create payment link"}
-        </button>
-        <p className="pb-2 text-center text-xs text-fg-muted">
-          {isBuyer
-            ? "You pay after the seller accepts. Funds are released only after you confirm delivery."
-            : "Funds are released only after delivery is confirmed."}
-        </p>
-      </form>
+          {/* CTA */}
+          <div className="border-t border-border px-5 py-5 sm:px-8 sm:py-6">
+            <div className="flex flex-wrap gap-3 sm:justify-between">
+              {step > 0 && (
+                <button
+                  type="button"
+                  onClick={() => goTo(step - 1)}
+                  disabled={isSubmitting}
+                  className="h-12 flex-none rounded-full border border-border bg-surface px-5 font-semibold sm:px-6 transition hover:bg-surface-muted disabled:opacity-60"
+                >
+                  Back
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="ml-auto flex h-12 min-w-fit flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-black px-3 font-semibold sm:px-8 text-white transition hover:bg-black/85 active:scale-[0.98] dark:bg-primary dark:text-black sm:max-w-xs disabled:opacity-60"
+              >
+                {step === LAST_STEP && (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="flex-none text-primary dark:text-black max-sm:hidden" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                )}
+                {step < LAST_STEP
+                  ? "Continue"
+                  : isSubmitting
+                    ? "Creating…"
+                    : "Complete order"}
+              </button>
+            </div>
+            <p hidden={step !== LAST_STEP} className="mt-4 text-center text-xs text-fg-muted">
+              {isBuyer
+                ? "You pay after the seller accepts. Funds are released only after you confirm delivery."
+                : "Funds are released only after delivery is confirmed."}
+            </p>
+          </div>
+        </form>
+      </div>
     </Container>
+  );
+}
+
+/** An optional part of the form, closed until someone wants it. */
+function Extra({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <details className="group rounded-md border border-border bg-surface">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">
+          {title} {!note && <span className="font-normal text-fg-muted">(optional)</span>}
+        </span>
+        {note && <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-black">{note}</span>}
+        <WorkspaceIcon name="plus" className="size-4 transition-transform group-open:rotate-45" />
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
+  );
+}
+
+/** A row of choices with a pill that slides to the selected one. */
+function Segmented<T extends string>({ label, value, options, onChange, tone = "yellow", className = "" }: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+  tone?: "yellow" | "black";
+  className?: string;
+}) {
+  const index = Math.max(0, options.findIndex(([v]) => v === value));
+  const black = tone === "black";
+  return (
+    <div role="group" aria-label={label} className={`relative flex gap-1.5 rounded-full bg-surface-muted p-1.5 ${className}`}>
+      <span
+        aria-hidden
+        className={`absolute inset-y-1.5 left-1.5 rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
+          black ? "bg-black shadow-[0_4px_12px_rgba(0,0,0,0.15)]" : "bg-primary"
+        }`}
+        // One equal share of the track: its width minus the 0.375rem padding and gaps.
+        style={{
+          width: `calc((100% - ${(options.length + 1) * 0.375}rem) / ${options.length})`,
+          transform: `translateX(calc(${index} * (100% + 0.375rem)))`,
+        }}
+      />
+      {options.map(([v, text]) => {
+        const on = v === value;
+        return (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(v)}
+            className={`relative min-w-0 flex-1 basis-0 rounded-full font-semibold transition-colors duration-300 motion-reduce:transition-none ${
+              black ? "min-h-11 text-[0.95rem]" : "min-h-10 text-sm"
+            } ${on ? (black ? "text-white" : "text-black") : "text-fg-muted hover:text-fg"}`}
+          >
+            {text}
+          </button>
+        );
+      })}
+    </div>
   );
 }

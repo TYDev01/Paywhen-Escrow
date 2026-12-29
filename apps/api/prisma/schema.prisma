@@ -27,6 +27,8 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deactivatedAt  DateTime?
+  // Set when an admin deleted the account; personal details are already erased.
+  deletedAt      DateTime?
 
   profile            Profile?
   profileAvatar      ProfileAvatar?
@@ -44,6 +46,7 @@ model User {
   supportMessages    SupportTicketMessage[]
   walletDeposits     WalletDeposit[]
   requirementsCreated ProductRequirement[] @relation("RequirementsCreated")
+  adminEmails        AdminEmailRecipient[]
 
   @@index([status])
 }
@@ -215,6 +218,9 @@ model EscrowAgreement {
   sellerId       String?
   // The address the buyer named as seller. Only that account may join as seller.
   invitedSellerEmail String?
+  // The address the seller last invited as buyer, so the deal shows up in that
+  // person's account. It doesn't restrict who may pay through the link.
+  invitedBuyerEmail  String?
   buyer          User?    @relation("BuyerAgreements", fields: [buyerId], references: [id])
   seller         User?    @relation("SellerAgreements", fields: [sellerId], references: [id], onDelete: Restrict)
 
@@ -240,6 +246,8 @@ model EscrowAgreement {
 
   @@index([buyerId])
   @@index([sellerId])
+  @@index([invitedBuyerEmail])
+  @@index([invitedSellerEmail])
 }
 
 // A product requirement / desired feature the buyer specifies for the deal.
@@ -800,4 +808,32 @@ model IdempotencyRecord {
 
   @@unique([userId, key])
   @@index([expiresAt])
+}
+
+// An email an admin wrote to users, with one row per recipient.
+model AdminEmail {
+  id          String   @id @default(uuid())
+  subject     String
+  message     String
+  audience    String   // SELECTED | ALL
+  createdById String
+  createdAt   DateTime @default(now())
+
+  recipients AdminEmailRecipient[]
+
+  @@index([createdAt])
+}
+
+model AdminEmailRecipient {
+  id        String     @id @default(uuid())
+  emailId   String
+  email     AdminEmail @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String     @default("PENDING") // PENDING | SENDING | SENT | FAILED
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([emailId, userId])
+  @@index([status, createdAt])
 }

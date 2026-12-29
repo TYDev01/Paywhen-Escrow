@@ -3,18 +3,19 @@
 import { useEffect, useRef } from "react";
 import "./landing.css";
 import { PLATFORM_FEE_BPS } from "@escrow/core";
+import { FOOTER, HEADER, startChrome } from "./chrome";
+import { startScrollEffects } from "./scroll-effects";
+import { fallSection, featuresSection, guidesSection, howSection, useCasesSection } from "./sections";
 
 /**
  * Escrow marketing landing page.
  *
  * Ported faithfully from the "Escrow Platform Screens" design canvas
  * (Main.dc.html). The visual markup is injected as-is and scoped under `.lp`
- * (see landing.css); a small controller below reproduces the four interactive
- * pieces from the original design:
- *   1. the auto-cycling 5-step "How it works" explainer,
- *   2. the live fee calculator (amount + who-pays toggle),
- *   3. the FAQ accordion,
- *   4. the payment-method marquee (pure CSS).
+ * (see landing.css). The newer sections (falling headline, step cards, use
+ * cases, feature deck, guides) live in sections.ts, and their scroll behaviour
+ * in scroll-effects.ts. The controller below runs the hero status chip, the fee
+ * calculator, the FAQ accordion and the header.
  *
  * The fee percentage comes from @escrow/core (PLATFORM_FEE_BPS), the same
  * constant the API uses to price agreements, so the site can't drift from what
@@ -26,14 +27,7 @@ const FEE_PCT = PLATFORM_FEE_BPS / 100;
 const DEMO_AMOUNT = 250_000;
 const DEMO_FEE = (DEMO_AMOUNT * FEE_PCT) / 100;
 const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
-
-const STEP_DATA = [
-  { title: "Buyer pays", body: "Money goes into escrow, not straight to the seller." },
-  { title: "Funds locked", body: "Held securely. Neither side can touch it." },
-  { title: "Seller delivers", body: "The item ships or the work is handed over." },
-  { title: "Buyer confirms", body: "You inspect it and approve within the agreed window." },
-  { title: "Funds released", body: "The seller is paid instantly. Deal closed." },
-];
+const DEMO_TOTAL = naira(DEMO_AMOUNT + DEMO_FEE);
 
 const HERO_STATUS = ["Paid", "Locked", "Shipped", "Confirm", "Released"];
 
@@ -58,12 +52,6 @@ const STORIES = [
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-NG");
 
-function stepRowStyle(on: boolean) {
-  return `display:flex;align-items:center;gap:18px;width:100%;padding:20px 24px;border-radius:22px;cursor:pointer;font-family:inherit;color:#1d1d1f;transition:all .5s cubic-bezier(.22,1,.36,1);border:1px solid ${on ? "#1d1d1f" : "transparent"};background:${on ? "#fff" : "transparent"};box-shadow:${on ? "0 10px 30px rgba(0,0,0,.08)" : "none"};transform:${on ? "scale(1.02)" : "none"}`;
-}
-function stepDotStyle(on: boolean, done: boolean) {
-  return `flex:none;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;transition:all .5s;background:${on ? "#ffd60a" : done ? "#000" : "#e8e8ed"};color:${on ? "#000" : done ? "#ffd60a" : "#6e6e73"}`;
-}
 function payerStyle(on: boolean) {
   return `flex:1;min-height:44px;border:0;border-radius:999px;cursor:pointer;font-weight:600;font-size:15px;font-family:var(--font-sans);transition:all .35s cubic-bezier(.22,1,.36,1);background:${on ? "#ffd60a" : "transparent"};color:${on ? "#000" : "#d2d2d7"}`;
 }
@@ -84,52 +72,15 @@ export function Landing() {
     const $ = (sel: string) => root.querySelector(sel) as HTMLElement | null;
     const $$ = (sel: string) => Array.from(root.querySelectorAll(sel)) as HTMLElement[];
 
-    // ---- How it works -------------------------------------------------
+    // ---- Hero status chip ---------------------------------------------
     function renderStep() {
-      const cur = state.step;
-      $$("[data-scene]").forEach((el) => {
-        const i = Number(el.getAttribute("data-scene"));
-        el.style.display = i === cur ? "flex" : "none";
-      });
-      const stepNo = $("#lp-step-no");
-      const stepTitle = $("#lp-step-title");
-      const stepBody = $("#lp-step-body");
-      const progress = $("#lp-progress");
-      if (stepNo) stepNo.textContent = `Step ${cur + 1} of 5`;
-      if (stepTitle) {
-        stepTitle.textContent = STEP_DATA[cur].title;
-        stepTitle.style.color = cur === 1 || cur === 4 ? "#ffd60a" : "#ffffff";
-      }
-      if (stepBody) stepBody.textContent = STEP_DATA[cur].body;
-      if (progress) progress.style.width = `${((cur + 1) / 5) * 100}%`;
-
-      $$("[data-step]").forEach((btn) => {
-        const i = Number(btn.getAttribute("data-step"));
-        const on = i === cur;
-        const done = i < cur;
-        btn.setAttribute("style", stepRowStyle(on));
-        const dot = btn.querySelector("[data-dot]") as HTMLElement | null;
-        if (dot) {
-          dot.setAttribute("style", stepDotStyle(on, done));
-          dot.textContent = done ? "✓" : String(i + 1);
-        }
-      });
-
       const chip = $("#lp-hero-chip");
       const status = $("#lp-hero-status");
-      if (chip) chip.setAttribute("style", heroChipStyle(cur));
-      if (status) status.textContent = HERO_STATUS[cur];
+      if (chip) chip.setAttribute("style", heroChipStyle(state.step));
+      if (status) status.textContent = HERO_STATUS[state.step];
     }
-
-    $$("[data-step]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.step = Number(btn.getAttribute("data-step"));
-        renderStep();
-      });
-    });
-
     const timer = window.setInterval(() => {
-      state.step = (state.step + 1) % 5;
+      state.step = (state.step + 1) % HERO_STATUS.length;
       renderStep();
     }, 3000);
 
@@ -184,34 +135,8 @@ export function Landing() {
       });
     });
 
-    // ---- Mobile menu --------------------------------------------------
-    const menuBtn = $("#lp-menu-btn");
-    const menu = $("#lp-menu");
-    const setMenu = (open: boolean) => {
-      if (!menu || !menuBtn) return;
-      menu.hidden = !open;
-      menuBtn.setAttribute("aria-expanded", String(open));
-      menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
-      menuBtn.classList.toggle("open", open);
-    };
-    menuBtn?.addEventListener("click", () => setMenu(menu?.hidden ?? false));
-    menu?.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => setMenu(false)));
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
-    window.addEventListener("keydown", onKey);
-
-    // ---- Back to top --------------------------------------------------
-    const topBtn = $("#lp-top");
-    const header = $("#lp-header");
-    const onScroll = () => {
-      const y = window.scrollY;
-      topBtn?.classList.toggle("show", y > 600);
-      header?.classList.toggle("scrolled", y > 20);
-    };
-    topBtn?.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
+    const stopChrome = startChrome(root);
+    const stopScrollEffects = startScrollEffects(root);
 
     renderStep();
     renderFee();
@@ -219,8 +144,8 @@ export function Landing() {
 
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("keydown", onKey);
+      stopScrollEffects();
+      stopChrome();
     };
   }, []);
 
@@ -237,17 +162,6 @@ const marquee = PAY_METHODS.concat(PAY_METHODS)
       `<span style="display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12); background: #0f0f10; font-size: 15px; font-weight: 500; color: #d2d2d7; white-space: nowrap"><span style="width: 8px; height: 8px; border-radius: 50%; background: #ffd60a"></span>${m}</span>`,
   )
   .join("");
-
-const stepButtons = STEP_DATA.map(
-  (d, i) =>
-    `<button data-step="${i}" style="${stepRowStyle(i === 0)}">
-<span data-dot style="${stepDotStyle(i === 0, false)}">${i === 0 ? "1" : String(i + 1)}</span>
-<span style="display: flex; flex-direction: column; gap: 3px; text-align: left">
-<span style="font-size: 19px; font-weight: 600; letter-spacing: -0.01em">${d.title}</span>
-<span style="font-size: 15px; color: #6e6e73; line-height: 1.4">${d.body}</span>
-</span>
-</button>`,
-).join("");
 
 const payerButtons = [
   ["buyer", "Buyer"],
@@ -283,35 +197,7 @@ const storyCards = STORIES.map(
 ).join("");
 
 const MARKUP = `
-<header id="lp-header" class="lp-header">
-<nav aria-label="Main" class="lp-nav">
-<a href="#top" aria-label="Pay When You See — home" style="display: flex; align-items: center; text-decoration: none">
-<img src="/logo.png" alt="Pay When You See" style="height: 34px; width: auto; display: block" />
-</a>
-<div class="navlinks" style="display: flex; gap: 32px; font-size: 14px">
-<a href="#how" style="color: #d2d2d7; text-decoration: none">How it works</a>
-<a href="#usecases" style="color: #d2d2d7; text-decoration: none">Use cases</a>
-<a href="#fees" style="color: #d2d2d7; text-decoration: none">Fees</a>
-<a href="#security" style="color: #d2d2d7; text-decoration: none">Security</a>
-<a href="#disputes" style="color: #d2d2d7; text-decoration: none">Disputes</a>
-</div>
-<div style="display: flex; align-items: center; gap: 16px; font-size: 14px">
-<a class="hide-sm" href="/login" style="color: #d2d2d7; text-decoration: none">Sign in</a>
-<a class="btn" href="/register" style="background: #ffd60a; color: #000; text-decoration: none; font-weight: 600; padding: 10px 18px; border-radius: 999px; min-height: 40px; display: inline-flex; align-items: center">Start a transaction</a>
-<button id="lp-menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="lp-menu" class="lp-menu-btn">
-<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="lp-menu-open" d="M4 7h16M4 12h16M4 17h16"></path><path class="lp-menu-close" d="M6 6l12 12M18 6L6 18"></path></svg>
-</button>
-</div>
-</nav>
-<div id="lp-menu" class="lp-menu" hidden>
-<a href="#how">How it works</a>
-<a href="#usecases">Use cases</a>
-<a href="#fees">Fees</a>
-<a href="#security">Security</a>
-<a href="#disputes">Disputes</a>
-<a href="/login" class="lp-menu-signin">Sign in</a>
-</div>
-</header>
+${HEADER}
 
 <section id="top" style="padding: 110px 24px 0; text-align: center; position: relative; overflow: hidden">
 <div aria-hidden="true" style="position: absolute; left: 50%; top: 420px; width: 1100px; height: 1100px; margin-left: -550px; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,10,0.13) 0%, rgba(255,214,10,0) 60%)"></div>
@@ -435,69 +321,9 @@ const MARKUP = `
 </div>
 </section>
 
-<section id="how" style="background: #f5f5f7; color: #1d1d1f; padding: 160px 24px">
-<div style="max-width: 1120px; margin: 0 auto">
-<div class="reveal" style="text-align: center; max-width: 760px; margin: 0 auto">
-<p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">How it works</p>
-<h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Five steps. Zero guesswork.</h2>
-</div>
-<div class="reveal" style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px; align-items: stretch">
-<div style="background: #000; color: #fff; border-radius: 32px; padding: 40px; display: flex; flex-direction: column; gap: 28px; min-height: 560px; box-shadow: 0 30px 80px rgba(0,0,0,0.18); position: relative; overflow: hidden">
-<div aria-hidden="true" style="position: absolute; left: 50%; top: 40%; width: 420px; height: 420px; margin: -210px 0 0 -210px; border-radius: 50%; background: radial-gradient(circle, rgba(255,214,10,0.16), rgba(255,214,10,0) 65%)"></div>
-<div style="position: relative; height: 260px; display: flex; align-items: center; justify-content: center">
-<div data-scene="0" style="display: flex; align-items: center; justify-content: center"><svg class="scene" role="img" aria-label="Phone sending payment" width="260" height="240" viewBox="0 0 260 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<rect x="70" y="20" width="120" height="210" rx="22" fill="#1d1d1f" stroke="#3a3a3c" stroke-width="2"></rect>
-<rect x="82" y="34" width="96" height="182" rx="14" fill="#f5f5f7"></rect>
-<text x="130" y="88" fill="#6e6e73" font-family="Inter" font-size="11" text-anchor="middle">You pay</text>
-<text x="130" y="116" fill="#1d1d1f" font-family="Inter" font-size="24" font-weight="700" text-anchor="middle">${naira(DEMO_AMOUNT + DEMO_FEE)}</text>
-<rect x="94" y="170" width="72" height="30" rx="15" fill="#ffd60a"></rect>
-<text x="130" y="190" fill="#000" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle">Pay now</text>
-<circle class="coin" cx="220" cy="40" r="12" fill="#ffd60a"></circle>
-<circle class="coin coin2" cx="230" cy="60" r="9" fill="#ffd60a"></circle>
-<circle class="coin coin3" cx="214" cy="70" r="7" fill="#ffd60a"></circle>
-</svg></div>
-<div data-scene="1" style="display: none; align-items: center; justify-content: center"><svg class="scene" role="img" aria-label="Vault locking the funds" width="260" height="240" viewBox="0 0 260 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<rect x="40" y="30" width="180" height="180" rx="28" fill="#1d1d1f" stroke="#3a3a3c" stroke-width="2"></rect>
-<circle cx="130" cy="120" r="58" stroke="#ffd60a" stroke-width="4"></circle>
-<g class="ring" style="transform-origin: 130px 120px"><path d="M130 62v22M130 156v22M72 120h22M166 120h22" stroke="#ffd60a" stroke-width="4"></path></g>
-<circle cx="130" cy="120" r="18" fill="#ffd60a"></circle>
-<rect x="216" y="80" width="12" height="28" rx="4" fill="#3a3a3c"></rect><rect x="216" y="132" width="12" height="28" rx="4" fill="#3a3a3c"></rect>
-</svg></div>
-<div data-scene="2" style="display: none; align-items: center; justify-content: center"><svg class="scene" role="img" aria-label="Delivery van carrying the parcel" width="280" height="240" viewBox="0 0 280 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M10 196h260" stroke="#3a3a3c" stroke-width="2" stroke-dasharray="10 10"></path>
-<g class="drive"><rect x="50" y="90" width="120" height="90" rx="10" fill="#1d1d1f" stroke="#ffd60a" stroke-width="3"></rect>
-<path d="M170 116h40l26 30v34h-66z" fill="#1d1d1f" stroke="#ffd60a" stroke-width="3"></path>
-<path d="M182 126h24l16 20h-40z" fill="#2c2c2e"></path>
-<rect x="84" y="114" width="52" height="42" rx="4" fill="#ffd60a"></rect><path d="M84 128h52M110 114v14" stroke="#000" stroke-width="2"></path>
-<circle cx="88" cy="184" r="15" fill="#000" stroke="#a1a1a6" stroke-width="3"></circle><circle cx="206" cy="184" r="15" fill="#000" stroke="#a1a1a6" stroke-width="3"></circle></g>
-</svg></div>
-<div data-scene="3" style="display: none; align-items: center; justify-content: center"><svg class="scene" role="img" aria-label="Opened parcel with a check mark" width="260" height="240" viewBox="0 0 260 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M60 100l70-30 70 30v90l-70 30-70-30z" fill="#1d1d1f" stroke="#3a3a3c" stroke-width="2"></path>
-<path d="M60 100l70 30 70-30M130 130v90" stroke="#3a3a3c" stroke-width="2"></path>
-<path d="M60 100l-24-26 70-30 24 26M200 100l24-26-70-30-24 26" fill="#2c2c2e" stroke="#3a3a3c" stroke-width="2"></path>
-<circle cx="190" cy="60" r="34" fill="#ffd60a"></circle><path d="M176 60l10 10 20-20" stroke="#000" stroke-width="5"></path>
-</svg></div>
-<div data-scene="4" style="display: none; align-items: center; justify-content: center"><svg class="scene" role="img" aria-label="Money released to the seller's wallet" width="260" height="240" viewBox="0 0 260 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<rect x="50" y="110" width="160" height="100" rx="20" fill="#ffd60a"></rect>
-<path d="M50 140h160" stroke="#000" stroke-width="3" opacity=".25"></path>
-<rect x="160" y="150" width="36" height="24" rx="8" fill="#000"></rect>
-<circle class="coin" cx="110" cy="30" r="14" fill="#fff"></circle><circle class="coin coin2" cx="140" cy="20" r="12" fill="#fff"></circle><circle class="coin coin3" cx="160" cy="40" r="10" fill="#fff"></circle>
-<text x="130" y="200" fill="#000" font-family="Inter" font-size="14" font-weight="700" text-anchor="middle">Seller paid</text>
-</svg></div>
-</div>
-<div style="position: relative">
-<div id="lp-step-no" style="font-size: 14px; color: #a1a1a6">Step 1 of 5</div>
-<div id="lp-step-title" style="margin-top: 10px; font-size: clamp(30px, 3.2vw, 44px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.05; color: #ffffff">Buyer pays</div>
-<p id="lp-step-body" style="margin: 14px 0 0; font-size: 18px; line-height: 1.5; color: #a1a1a6; max-width: 400px">Money goes into escrow, not straight to the seller.</p>
-</div>
-<div style="position: relative; margin-top: auto">
-<div style="height: 6px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden"><div id="lp-progress" style="height: 100%; width: 20%; background: #ffd60a; border-radius: 999px; transition: width .9s cubic-bezier(.22,1,.36,1); box-shadow: 0 0 16px rgba(255,214,10,0.6)"></div></div>
-</div>
-</div>
-<div style="display: flex; flex-direction: column; gap: 10px; justify-content: center">${stepButtons}</div>
-</div>
-</div>
-</section>
+${fallSection(DEMO_TOTAL)}
+
+${howSection(DEMO_TOTAL)}
 
 <section style="background: #000; padding: 160px 24px 120px; overflow: hidden">
 <div style="max-width: 1200px; margin: 0 auto">
@@ -550,88 +376,7 @@ const MARKUP = `
 </div>
 </section>
 
-<section id="usecases" style="background: #fff; color: #1d1d1f; padding: 160px 24px">
-<div style="max-width: 1200px; margin: 0 auto">
-<div class="reveal" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 24px">
-<div style="max-width: 680px"><p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">Use cases</p><h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">If money changes hands, we've got it.</h2></div>
-<a href="/register" style="font-size: 17px; color: #1d1d1f; text-decoration: none; font-weight: 500">Start any deal ›</a>
-</div>
-<div style="margin-top: 64px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 20px">
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: linear-gradient(160deg, #1d1d1f 0%, #000 100%); display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of a smartphone and earbuds" width="240" height="200" viewBox="0 0 240 200" fill="none">
-<rect x="70" y="14" width="96" height="180" rx="18" fill="#2c2c2e" stroke="#48484a" stroke-width="2"></rect>
-<rect x="78" y="22" width="80" height="164" rx="12" fill="url(#gph)"></rect>
-<rect x="100" y="28" width="36" height="10" rx="5" fill="#000"></rect>
-<rect x="86" y="30" width="22" height="22" rx="6" fill="#3a3a3c" transform="translate(64 -6)"></rect>
-<defs><linearGradient id="gph" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd60a"></stop><stop offset="1" stop-color="#f59e0b"></stop></linearGradient></defs>
-<rect x="176" y="120" width="44" height="60" rx="18" fill="#f5f5f7"></rect><circle cx="190" cy="140" r="7" fill="#d2d2d7"></circle><circle cx="206" cy="140" r="7" fill="#d2d2d7"></circle>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Gadgets and phones</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Buy from Instagram and WhatsApp sellers. Test the device before they're paid.</p></div>
-</div>
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: #ffd60a; display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of a code editor window" width="260" height="190" viewBox="0 0 260 190" fill="none">
-<rect x="20" y="16" width="220" height="158" rx="14" fill="#000"></rect>
-<circle cx="40" cy="34" r="5" fill="#48484a"></circle><circle cx="56" cy="34" r="5" fill="#48484a"></circle><circle cx="72" cy="34" r="5" fill="#48484a"></circle>
-<rect x="40" y="62" width="70" height="8" rx="4" fill="#ffd60a"></rect><rect x="118" y="62" width="60" height="8" rx="4" fill="#48484a"></rect>
-<rect x="56" y="82" width="110" height="8" rx="4" fill="#6e6e73"></rect><rect x="56" y="102" width="80" height="8" rx="4" fill="#48484a"></rect><rect x="144" y="102" width="50" height="8" rx="4" fill="#ffd60a"></rect>
-<rect x="40" y="122" width="56" height="8" rx="4" fill="#6e6e73"></rect>
-<rect x="150" y="132" width="76" height="28" rx="14" fill="#ffd60a"></rect><text x="188" y="150" fill="#000" font-family="Inter" font-size="11" font-weight="700" text-anchor="middle">2 of 3 ✓</text>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Freelance and agency work</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Pay per milestone. Developers and designers start knowing the budget is real.</p></div>
-</div>
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: linear-gradient(160deg, #e8e8ed 0%, #f5f5f7 100%); display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of a car" width="280" height="160" viewBox="0 0 280 160" fill="none">
-<ellipse cx="140" cy="136" rx="120" ry="8" fill="#d2d2d7"></ellipse>
-<path d="M30 112c0-14 8-22 22-24l34-6 30-28c6-5 12-8 20-8h46c10 0 18 4 24 12l22 26 22 4c12 2 20 10 20 22v14H30z" fill="#000"></path>
-<path d="M120 60h26v26h-56zM154 60h22c6 0 10 2 14 6l18 20h-54z" fill="#3a3a3c"></path>
-<rect x="232" y="100" width="18" height="8" rx="3" fill="#ffd60a"></rect>
-<circle cx="80" cy="126" r="20" fill="#1d1d1f" stroke="#f5f5f7" stroke-width="4"></circle><circle cx="80" cy="126" r="8" fill="#6e6e73"></circle>
-<circle cx="208" cy="126" r="20" fill="#1d1d1f" stroke="#f5f5f7" stroke-width="4"></circle><circle cx="208" cy="126" r="8" fill="#6e6e73"></circle>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Cars and big purchases</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Hold the full amount while papers are checked and the car is handed over.</p></div>
-</div>
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of stacked crypto coins" width="240" height="190" viewBox="0 0 240 190" fill="none">
-<ellipse cx="96" cy="150" rx="56" ry="16" fill="#b38f00"></ellipse><rect x="40" y="120" width="112" height="30" fill="#b38f00"></rect><ellipse cx="96" cy="120" rx="56" ry="16" fill="#ffd60a"></ellipse>
-<ellipse cx="96" cy="108" rx="56" ry="16" fill="#b38f00"></ellipse><rect x="40" y="88" width="112" height="20" fill="#b38f00"></rect><ellipse cx="96" cy="88" rx="56" ry="16" fill="#ffd60a"></ellipse>
-<circle cx="170" cy="70" r="44" fill="#ffd60a" stroke="#000" stroke-width="3"></circle><circle cx="170" cy="70" r="32" stroke="#000" stroke-width="2" opacity=".3"></circle>
-<path d="M156 56h28M170 56v32M158 68c0 4 6 6 12 6s12-2 12-6" stroke="#000" stroke-width="4" stroke-linecap="round"></path>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">P2P crypto trades</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Lock the naira or the USDT until both sides confirm. No more chargeback fear.</p></div>
-</div>
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: linear-gradient(160deg, #1d1d1f 0%, #000 100%); display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of a shopping bag" width="220" height="200" viewBox="0 0 220 200" fill="none" stroke-linecap="round">
-<path d="M50 70h120l12 116H38z" fill="#ffd60a"></path>
-<path d="M80 86V60a30 30 0 0 1 60 0v26" stroke="#f5f5f7" stroke-width="6"></path>
-<circle cx="80" cy="90" r="5" fill="#000"></circle><circle cx="140" cy="90" r="5" fill="#000"></circle>
-<rect x="84" y="130" width="52" height="24" rx="12" fill="#000"></rect><text x="110" y="146" fill="#ffd60a" font-family="Inter" font-size="11" font-weight="700" text-anchor="middle">SAFE</text>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Online shopping</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Shop from small vendors with the same confidence as a big store.</p></div>
-</div>
-<div class="card reveal" style="border-radius: 28px; overflow: hidden; background: #f5f5f7">
-<div style="height: 240px; background: #ffd60a; display: flex; align-items: center; justify-content: center; overflow: hidden">
-<svg class="zoom" role="img" aria-label="Illustration of a house and key" width="240" height="190" viewBox="0 0 240 190" fill="none" stroke-linecap="round" stroke-linejoin="round">
-<path d="M30 92l70-56 70 56v80H30z" fill="#000"></path>
-<rect x="84" y="118" width="32" height="54" rx="4" fill="#ffd60a"></rect>
-<rect x="44" y="104" width="26" height="24" rx="3" fill="#3a3a3c"></rect><rect x="130" y="104" width="26" height="24" rx="3" fill="#3a3a3c"></rect>
-<circle cx="186" cy="132" r="20" stroke="#000" stroke-width="7" fill="none"></circle><path d="M200 146l26 26M214 160l-8 8M222 168l-6 6" stroke="#000" stroke-width="7"></path>
-</svg>
-</div>
-<div style="padding: 28px"><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Rent and property deposits</h3><p style="margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Pay the deposit, inspect the apartment, then release. No ghost agents.</p></div>
-</div>
-</div>
-</div>
-</section>
+${useCasesSection}
 
 <section id="security" style="background: #0a0a0a; padding: 160px 24px">
 <div style="max-width: 1200px; margin: 0 auto">
@@ -676,28 +421,7 @@ const MARKUP = `
 </div>
 </section>
 
-<section style="background: #fff; color: #1d1d1f; padding: 160px 24px">
-<div style="max-width: 1200px; margin: 0 auto">
-<div class="reveal" style="text-align: center; max-width: 760px; margin: 0 auto">
-<p style="margin: 0 0 14px; font-weight: 600; font-size: 17px; color: #6e6e73">Features</p>
-<h2 style="margin: 0; font-size: clamp(36px, 5vw, 64px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700">Built for every kind of deal.</h2>
-</div>
-<div style="margin-top: 72px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px">
-<div class="card reveal" style="grid-column: 1 / -1; background: #000; color: #fff; border-radius: 32px; padding: 48px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: space-between">
-<div style="flex: 1 1 320px"><h3 style="margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.03em">Milestone payments</h3><p style="margin: 14px 0 0; font-size: 19px; line-height: 1.5; color: #a1a1a6; max-width: 420px">Split big projects into stages. Each stage is paid out when the client approves it.</p></div>
-<div style="flex: 1 1 360px; display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; justify-content: space-between; font-size: 14px; color: #a1a1a6"><span>Design</span><span>Build</span><span>Launch</span></div>
-<div style="height: 10px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden"><div class="mile" style="height: 100%; background: #ffd60a; border-radius: 999px"></div></div>
-<div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #ffd60a">Released</span><span style="color: #ffd60a">In progress</span><span style="color: #a1a1a6">Locked</span></div>
-</div>
-</div>
-<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8l-3 6h6zM19 8l-3 6h6zM5 8h14"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Fair disputes</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">A neutral team reviews evidence from both sides.</p></div>
-<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="6"></circle><circle cx="15" cy="12" r="6"></circle></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Naira and crypto</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Bank transfer, card or stablecoin.</p></div>
-<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Deal chat</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Every agreement in writing, saved with the deal.</p></div>
-<div class="card reveal" style="background: #f5f5f7; border-radius: 28px; padding: 36px; min-height: 230px; display: flex; flex-direction: column; gap: 14px"><svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"></path></svg><h3 style="margin: 0; font-size: 22px; letter-spacing: -0.02em">Business API</h3><p style="margin: 0; font-size: 16px; line-height: 1.5; color: #6e6e73">Add escrow checkout to your own store or marketplace.</p></div>
-</div>
-</div>
-</section>
+${featuresSection}
 
 <section id="fees" style="background: #000; padding: 160px 24px">
 <div style="max-width: 1120px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 64px; align-items: center">
@@ -745,6 +469,8 @@ const MARKUP = `
 </div>
 </section>
 
+${guidesSection}
+
 <section style="background: #f5f5f7; color: #1d1d1f; padding: 160px 24px">
 <div style="max-width: 820px; margin: 0 auto">
 <h2 class="reveal" style="margin: 0 0 48px; font-size: clamp(36px, 5vw, 56px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 700; text-align: center">Questions, answered.</h2>
@@ -776,38 +502,5 @@ ${faqItems}
 </div>
 </section>
 
-<footer style="background: #0a0a0a; border-top: 1px solid rgba(255,255,255,0.08); padding: 72px 24px 40px; font-size: 14px; color: #a1a1a6">
-<div style="max-width: 1200px; margin: 0 auto">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 40px">
-<div style="display: flex; flex-direction: column; gap: 14px"><img src="/logo.png" alt="Pay When You See" style="height: 40px; width: auto; align-self: flex-start" /><span style="line-height: 1.6">Safe payments for deals between people who've never met.</span>
-<div style="display: flex; gap: 10px; margin-top: 4px">
-<a class="social-ic" href="https://instagram.com/paywhenyousee" target="_blank" rel="noopener noreferrer" aria-label="Pay When You See on Instagram"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.16c3.2 0 3.58.01 4.85.07 3.25.15 4.77 1.69 4.92 4.92.06 1.27.07 1.65.07 4.85s-.01 3.58-.07 4.85c-.15 3.23-1.66 4.77-4.92 4.92-1.27.06-1.64.07-4.85.07s-3.58-.01-4.85-.07c-3.26-.15-4.77-1.7-4.92-4.92-.06-1.27-.07-1.64-.07-4.85s.01-3.58.07-4.85C2.38 3.93 3.9 2.38 7.15 2.23 8.42 2.17 8.8 2.16 12 2.16zM12 0C8.74 0 8.33.01 7.05.07 2.7.27.27 2.69.07 7.05.01 8.33 0 8.74 0 12s.01 3.67.07 4.95c.2 4.36 2.62 6.78 6.98 6.98C8.33 23.99 8.74 24 12 24s3.67-.01 4.95-.07c4.35-.2 6.78-2.62 6.98-6.98.06-1.28.07-1.69.07-4.95s-.01-3.67-.07-4.95c-.2-4.35-2.62-6.78-6.98-6.98C15.67.01 15.26 0 12 0zm0 5.84a6.16 6.16 0 100 12.32 6.16 6.16 0 000-12.32zM12 16a4 4 0 110-8 4 4 0 010 8zm6.41-11.85a1.44 1.44 0 100 2.88 1.44 1.44 0 000-2.88z"></path></svg></a>
-<a class="social-ic" href="https://wa.me/234XXXXXXXXXX" target="_blank" rel="noopener noreferrer" aria-label="Pay When You See on WhatsApp"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.47-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.14.3-.35.44-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.07.15.2 2.1 3.2 5.08 4.49.71.3 1.26.49 1.69.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.18-1.41-.08-.13-.27-.2-.57-.35M12.05 21.78h-.01a9.87 9.87 0 01-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.37a9.86 9.86 0 01-1.51-5.26c0-5.45 4.44-9.88 9.89-9.88 2.64 0 5.12 1.03 6.99 2.9a9.82 9.82 0 012.89 6.99c0 5.45-4.44 9.88-9.89 9.88m8.41-18.3A11.82 11.82 0 0012.05 0C5.5 0 .16 5.34.16 11.89c0 2.1.55 4.14 1.59 5.95L.06 24l6.3-1.65a11.88 11.88 0 005.69 1.45h.01c6.55 0 11.89-5.34 11.89-11.89 0-3.18-1.24-6.17-3.48-8.42"></path></svg></a>
-<a class="social-ic" href="https://x.com/paywhenyousee" target="_blank" rel="noopener noreferrer" aria-label="Pay When You See on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"></path></svg></a>
-<a class="social-ic" href="https://www.tiktok.com/@paywhenyousee" target="_blank" rel="noopener noreferrer" aria-label="Pay When You See on TikTok"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.53.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"></path></svg></a>
-</div>
-</div>
-<div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Product</span><a href="#how" style="color: #a1a1a6; text-decoration: none">How it works</a><a href="#fees" style="color: #a1a1a6; text-decoration: none">Fees</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Business API</a><a href="#top" style="color: #a1a1a6; text-decoration: none">Mobile app</a></div>
-<div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Support</span><a href="/contact" style="color: #a1a1a6; text-decoration: none">Help centre</a><a href="#disputes" style="color: #a1a1a6; text-decoration: none">Disputes</a><a href="/contact" style="color: #a1a1a6; text-decoration: none">Contact us</a><span>mail@paywhenyousee.com</span></div>
-<div style="display: flex; flex-direction: column; gap: 12px"><span style="color: #fff; font-weight: 600">Legal</span><a href="/terms" style="color: #a1a1a6; text-decoration: none">Terms of service</a><a href="/privacy" style="color: #a1a1a6; text-decoration: none">Privacy policy</a><a href="/escrow-agreement" style="color: #a1a1a6; text-decoration: none">Escrow agreement</a><a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: none">Certificate of incorporation</a></div>
-</div>
-<div style="margin-top: 56px; padding-top: 24px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
-<span>© 2026 PWYS Technologies Limited · <a href="/pwys-certificate-of-incorporation.pdf" target="_blank" rel="noopener noreferrer" style="color: #a1a1a6; text-decoration: underline">RC 10030202</a></span>
-</div>
-</div>
-<!--Start of Tawk.to Script-->
-<script type="text/javascript">
-var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-(function(){
-var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-s1.async=true;
-s1.src='https://embed.tawk.to/6b17910aad0d1141be7372b2/1k9a0t578';
-s1.charset='UTF-8';
-s1.setAttribute('crossorigin','*');
-s0.parentNode.insertBefore(s1,s0);
-})();
-</script>
-<!--End of Tawk.to Script-->
-</footer>
-<button id="lp-top" type="button" aria-label="Back to top" title="Back to top"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+${FOOTER}
 `;

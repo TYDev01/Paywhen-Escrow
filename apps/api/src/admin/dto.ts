@@ -1,4 +1,6 @@
-import { IsArray, IsIn, IsOptional, IsString, MaxLength, MinLength, ArrayUnique } from "class-validator";
+import {
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, ValidateIf,
+} from "class-validator";
 import { ROLES } from "@escrow/core";
 
 const USER_STATUSES = ["ACTIVE", "RESTRICTED", "DEACTIVATED"] as const;
@@ -36,6 +38,29 @@ export class AdminMessageDto {
   @MinLength(1)
   @MaxLength(5000)
   body!: string;
+}
+
+export class SendUserEmailDto {
+  @IsIn(["SELECTED", "ALL"])
+  audience!: "SELECTED" | "ALL";
+
+  @ValidateIf((dto: SendUserEmailDto) => dto.audience === "SELECTED")
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  userIds?: string[];
+
+  @IsString()
+  @MaxLength(150)
+  @Matches(/^(?=.*\S)[^\u0000-\u001f\u007f]+$/, { message: "Write a subject on a single line." })
+  subject!: string;
+
+  @IsString()
+  @MaxLength(5000)
+  @Matches(/\S/, { message: "Write a message." })
+  message!: string;
 }
 
 export class ResolveDisputeDto {

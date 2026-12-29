@@ -63,7 +63,7 @@ export default function ResetPasswordPage() {
         </div>
       ) : (
         <>
-          <form onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="pwys-form" noValidate>
             <PwysField label="New password" htmlFor="newPassword" error={errors.newPassword?.message}>
               <PwysInput id="newPassword" type="password" autoComplete="new-password" {...register("newPassword")} />
             </PwysField>

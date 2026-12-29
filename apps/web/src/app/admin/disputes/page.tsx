@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confirmAction } from "@/lib/confirm";
 import { authedFetch } from "@/lib/auth-store";
 import { StateBadge } from "@/components/dashboard/state-badge";
 import { DisputeEvidence } from "@/components/dashboard/dispute-evidence";
@@ -139,7 +140,11 @@ function DisputeModal({ id, onClose }: { id: string; onClose: () => void }) {
       return;
     }
     const who = outcome === "FULL_BUYER_REFUND" ? "refund the buyer in full" : "release the payment to the seller";
-    if (!window.confirm(`Decide this dispute and ${who}? Another administrator will need to approve the money movement.`)) return;
+    if (!(await confirmAction({
+      title: outcome === "FULL_BUYER_REFUND" ? "Decide for the buyer?" : "Decide for the seller?",
+      body: `This will ${who}. Another administrator will need to approve the money movement.`,
+      danger: outcome === "FULL_BUYER_REFUND",
+    }))) return;
     setBusy(true);
     setError(null);
     try {

@@ -3,12 +3,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { confirmAction } from "@/lib/confirm";
 import { ApiError, apiFetch } from "@/lib/api";
 import { authedFetch, getAccessToken } from "@/lib/auth-store";
 import { displayAmount } from "@/components/dashboard/transactions";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
-import { notifyError, notifySuccess } from "@/lib/notify";
+import { RequestAlert } from "@/components/ui/request-alert";
+import { isReminder, notifyError, notifySuccess } from "@/lib/notify";
 
 interface OpenDeal {
   reference: string;
@@ -37,7 +39,7 @@ export default function DealPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "notfound" | "error">("loading");
   const [authed, setAuthed] = useState(false);
   const [accepting, setAccepting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; reminder: boolean } | null>(null);
 
   useEffect(() => {
     setAuthed(!!getAccessToken());
@@ -49,6 +51,10 @@ export default function DealPage() {
   const next = encodeURIComponent(`/deal/${reference}`);
 
   async function accept() {
+    if (!(await confirmAction({
+      title: "Accept this deal?",
+      body: "You agree to deliver what’s described here, on these terms. The buyer is told they can pay.",
+    }))) return;
     setAccepting(true);
     setError(null);
     try {
@@ -63,7 +69,7 @@ export default function DealPage() {
         router.push(`/login?next=${next}`);
         return;
       }
-      setError(notifyError(err, "Couldn’t accept the deal. Try again."));
+      setError({ message: notifyError(err, "Couldn’t accept the deal. Try again."), reminder: isReminder(err) });
       setAccepting(false);
     }
   }
@@ -137,9 +143,7 @@ export default function DealPage() {
                 )}
               </dl>
 
-              {error && (
-                <p className="mt-5 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{error}</p>
-              )}
+              {error && <RequestAlert {...error} className="mt-5" />}
               {authed ? (
                 <Button className="mt-5 w-full" onClick={accept} disabled={accepting}>
                   {accepting ? "Accepting…" : "Accept deal"}
